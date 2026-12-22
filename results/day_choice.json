@@ -71,6 +71,16 @@
       "bytes": 4075649457
     },
     {
+      "date": "2019-10-18",
+      "weekday": "Friday",
+      "midweek": false,
+      "fed_meetings_that_day": [],
+      "earnings_within_one_business_day": [],
+      "passes": false,
+      "file": "S101819-v50.txt.gz",
+      "bytes": 3951201663
+    },
+    {
       "date": "2019-10-30",
       "weekday": "Wednesday",
       "midweek": true,
@@ -115,10 +125,161 @@
       "passes": false,
       "file": "01302020.NASDAQ_ITCH50.gz",
       "bytes": 5597158940
+    },
+    {
+      "date": "2021-07-13",
+      "weekday": "Tuesday",
+      "midweek": true,
+      "fed_meetings_that_day": [],
+      "earnings_within_one_business_day": [],
+      "passes": true,
+      "file": "S071321-v50.txt.gz",
+      "bytes": 5996745270
+    },
+    {
+      "date": "2021-08-13",
+      "weekday": "Friday",
+      "midweek": false,
+      "fed_meetings_that_day": [],
+      "earnings_within_one_business_day": [],
+      "passes": false,
+      "file": "S081321-v50.txt.gz",
+      "bytes": 4889328604
+    },
+    {
+      "date": "2025-11-28",
+      "weekday": "Friday",
+      "midweek": false,
+      "fed_meetings_that_day": [],
+      "earnings_within_one_business_day": [],
+      "passes": false,
+      "file": "S112825-v50.txt.gz",
+      "bytes": 4735308661
+    },
+    {
+      "date": "2025-12-08",
+      "weekday": "Monday",
+      "midweek": false,
+      "fed_meetings_that_day": [],
+      "earnings_within_one_business_day": [],
+      "passes": false,
+      "file": "S120825-v50.txt.gz",
+      "bytes": 8775891119
+    },
+    {
+      "date": "2025-12-09",
+      "weekday": "Tuesday",
+      "midweek": true,
+      "fed_meetings_that_day": [
+        "December 9-10* - 2025"
+      ],
+      "earnings_within_one_business_day": [],
+      "passes": false,
+      "file": "S120925-v50.txt.gz",
+      "bytes": 7929915419
+    },
+    {
+      "date": "2025-12-10",
+      "weekday": "Wednesday",
+      "midweek": true,
+      "fed_meetings_that_day": [
+        "December 9-10* - 2025"
+      ],
+      "earnings_within_one_business_day": [],
+      "passes": false,
+      "file": "S121025-v50.txt.gz",
+      "bytes": 11557662295
+    },
+    {
+      "date": "2025-12-11",
+      "weekday": "Thursday",
+      "midweek": true,
+      "fed_meetings_that_day": [],
+      "earnings_within_one_business_day": [],
+      "passes": true,
+      "file": "S121125-v50.txt.gz",
+      "bytes": 10471034001
+    },
+    {
+      "date": "2025-12-12",
+      "weekday": "Friday",
+      "midweek": false,
+      "fed_meetings_that_day": [],
+      "earnings_within_one_business_day": [],
+      "passes": false,
+      "file": "S121225-v50.txt.gz",
+      "bytes": 12551644054
+    },
+    {
+      "date": "2025-12-16",
+      "weekday": "Tuesday",
+      "midweek": true,
+      "fed_meetings_that_day": [],
+      "earnings_within_one_business_day": [],
+      "passes": true,
+      "file": "S121625-v50.txt.gz",
+      "bytes": 11686489681
+    },
+    {
+      "date": "2025-12-17",
+      "weekday": "Wednesday",
+      "midweek": true,
+      "fed_meetings_that_day": [],
+      "earnings_within_one_business_day": [],
+      "passes": true,
+      "file": "S121725-v50.txt.gz",
+      "bytes": 12769140400
+    },
+    {
+      "date": "2025-12-18",
+      "weekday": "Thursday",
+      "midweek": true,
+      "fed_meetings_that_day": [],
+      "earnings_within_one_business_day": [],
+      "passes": true,
+      "file": "S121825-v50.txt.gz",
+      "bytes": 11852421185
+    },
+    {
+      "date": "2026-06-12",
+      "weekday": "Friday",
+      "midweek": false,
+      "fed_meetings_that_day": [],
+      "earnings_within_one_business_day": [],
+      "passes": false,
+      "file": "S061226-v50.txt.gz",
+      "bytes": 17894268560
+    }
+  ],
+  "files_not_screened": [
+    {
+      "file": "itch50_05_15.gz",
+      "bytes": 13047496628,
+      "reason": "the name gives a month and a day but no year"
+    },
+    {
+      "file": "itch50_05_18.gz",
+      "bytes": 16150095810,
+      "reason": "the name gives a month and a day but no year"
+    },
+    {
+      "file": "S010303-v2.zip",
+      "bytes": 58907174,
+      "reason": "not named as a full day of ITCH 5.0 messages"
+    },
+    {
+      "file": "tvagg.gz",
+      "bytes": 294755242,
+      "reason": "not named as a full day of ITCH 5.0 messages"
     }
   ],
   "days_that_pass": [
-    "2019-03-27"
+    "2019-03-27",
+    "2021-07-13",
+    "2025-12-11",
+    "2025-12-16",
+    "2025-12-17",
+    "2025-12-18"
   ],
   "chosen": "2019-03-27",
   "fed_meetings": [
@@ -259,6 +420,156 @@
       "kind": "Meeting",
       "first_day": "2020-12-15",
       "last_day": "2020-12-16"
+    },
+    {
+      "heading": "January 26-27 - 2021",
+      "kind": "Meeting",
+      "first_day": "2021-01-26",
+      "last_day": "2021-01-27"
+    },
+    {
+      "heading": "March 16-17* - 2021",
+      "kind": "Meeting",
+      "first_day": "2021-03-16",
+      "last_day": "2021-03-17"
+    },
+    {
+      "heading": "April 27-28 - 2021",
+      "kind": "Meeting",
+      "first_day": "2021-04-27",
+      "last_day": "2021-04-28"
+    },
+    {
+      "heading": "June 15-16* - 2021",
+      "kind": "Meeting",
+      "first_day": "2021-06-15",
+      "last_day": "2021-06-16"
+    },
+    {
+      "heading": "July 27-28 - 2021",
+      "kind": "Meeting",
+      "first_day": "2021-07-27",
+      "last_day": "2021-07-28"
+    },
+    {
+      "heading": "September 21-22* - 2021",
+      "kind": "Meeting",
+      "first_day": "2021-09-21",
+      "last_day": "2021-09-22"
+    },
+    {
+      "heading": "November 2-3 - 2021",
+      "kind": "Meeting",
+      "first_day": "2021-11-02",
+      "last_day": "2021-11-03"
+    },
+    {
+      "heading": "December 14-15* - 2021",
+      "kind": "Meeting",
+      "first_day": "2021-12-14",
+      "last_day": "2021-12-15"
+    },
+    {
+      "heading": "January 28-29 - 2025",
+      "kind": "Meeting",
+      "first_day": "2025-01-28",
+      "last_day": "2025-01-29"
+    },
+    {
+      "heading": "March 18-19* - 2025",
+      "kind": "Meeting",
+      "first_day": "2025-03-18",
+      "last_day": "2025-03-19"
+    },
+    {
+      "heading": "May 6-7 - 2025",
+      "kind": "Meeting",
+      "first_day": "2025-05-06",
+      "last_day": "2025-05-07"
+    },
+    {
+      "heading": "June 17-18* - 2025",
+      "kind": "Meeting",
+      "first_day": "2025-06-17",
+      "last_day": "2025-06-18"
+    },
+    {
+      "heading": "July 29-30 - 2025",
+      "kind": "Meeting",
+      "first_day": "2025-07-29",
+      "last_day": "2025-07-30"
+    },
+    {
+      "heading": "August 22 (notation vote) - 2025",
+      "kind": "(notation vote)",
+      "first_day": "2025-08-22",
+      "last_day": "2025-08-22"
+    },
+    {
+      "heading": "September 16-17* - 2025",
+      "kind": "Meeting",
+      "first_day": "2025-09-16",
+      "last_day": "2025-09-17"
+    },
+    {
+      "heading": "October 28-29 - 2025",
+      "kind": "Meeting",
+      "first_day": "2025-10-28",
+      "last_day": "2025-10-29"
+    },
+    {
+      "heading": "December 9-10* - 2025",
+      "kind": "Meeting",
+      "first_day": "2025-12-09",
+      "last_day": "2025-12-10"
+    },
+    {
+      "heading": "January 27-28 - 2026",
+      "kind": "Meeting",
+      "first_day": "2026-01-27",
+      "last_day": "2026-01-28"
+    },
+    {
+      "heading": "March 17-18* - 2026",
+      "kind": "Meeting",
+      "first_day": "2026-03-17",
+      "last_day": "2026-03-18"
+    },
+    {
+      "heading": "April 28-29 - 2026",
+      "kind": "Meeting",
+      "first_day": "2026-04-28",
+      "last_day": "2026-04-29"
+    },
+    {
+      "heading": "June 16-17* - 2026",
+      "kind": "Meeting",
+      "first_day": "2026-06-16",
+      "last_day": "2026-06-17"
+    },
+    {
+      "heading": "July 28-29 - 2026",
+      "kind": "Meeting",
+      "first_day": "2026-07-28",
+      "last_day": "2026-07-29"
+    },
+    {
+      "heading": "September 15-16* - 2026",
+      "kind": "Meeting",
+      "first_day": "2026-09-15",
+      "last_day": "2026-09-16"
+    },
+    {
+      "heading": "October 27-28 - 2026",
+      "kind": "Meeting",
+      "first_day": "2026-10-27",
+      "last_day": "2026-10-28"
+    },
+    {
+      "heading": "December 8-9* - 2026",
+      "kind": "Meeting",
+      "first_day": "2026-12-08",
+      "last_day": "2026-12-09"
     }
   ],
   "earnings_filings": {
@@ -267,35 +578,162 @@
       "2019-04-30",
       "2019-07-30",
       "2019-10-30",
-      "2020-01-28"
+      "2020-01-28",
+      "2020-04-30",
+      "2020-07-30",
+      "2020-10-29",
+      "2021-01-27",
+      "2021-04-28",
+      "2021-07-27",
+      "2021-10-28",
+      "2022-01-27",
+      "2022-04-28",
+      "2022-07-28",
+      "2022-10-27",
+      "2023-02-02",
+      "2023-05-04",
+      "2023-08-03",
+      "2023-11-02",
+      "2024-02-01",
+      "2024-05-02",
+      "2024-08-01",
+      "2024-10-31",
+      "2025-01-30",
+      "2025-05-01",
+      "2025-07-31",
+      "2025-10-30",
+      "2026-01-29",
+      "2026-04-30"
     ],
     "AMZN": [
       "2019-01-31",
       "2019-04-25",
       "2019-07-25",
       "2019-10-24",
-      "2020-01-30"
+      "2020-01-30",
+      "2020-04-30",
+      "2020-07-30",
+      "2020-10-29",
+      "2021-02-02",
+      "2021-04-29",
+      "2021-07-29",
+      "2021-10-28",
+      "2022-02-03",
+      "2022-04-28",
+      "2022-07-28",
+      "2022-10-27",
+      "2023-02-02",
+      "2023-04-27",
+      "2023-08-03",
+      "2023-10-26",
+      "2024-02-01",
+      "2024-04-30",
+      "2024-08-01",
+      "2024-10-31",
+      "2025-02-06",
+      "2025-05-01",
+      "2025-07-31",
+      "2025-10-30",
+      "2026-02-05",
+      "2026-04-29"
     ],
     "GOOG": [
       "2019-02-04",
       "2019-04-29",
       "2019-07-25",
       "2019-10-28",
-      "2020-02-03"
+      "2020-02-03",
+      "2020-04-28",
+      "2020-07-30",
+      "2020-10-29",
+      "2021-02-02",
+      "2021-04-27",
+      "2021-07-27",
+      "2021-10-26",
+      "2022-02-01",
+      "2022-04-26",
+      "2022-07-26",
+      "2022-10-25",
+      "2023-02-02",
+      "2023-04-20",
+      "2023-04-25",
+      "2023-07-25",
+      "2023-10-24",
+      "2024-01-30",
+      "2024-04-25",
+      "2024-07-23",
+      "2024-10-29",
+      "2025-02-04",
+      "2025-04-24",
+      "2025-07-23",
+      "2025-10-29",
+      "2026-02-04",
+      "2026-04-29"
     ],
     "INTC": [
       "2019-01-24",
       "2019-04-25",
       "2019-07-25",
       "2019-10-24",
-      "2020-01-23"
+      "2020-01-23",
+      "2020-04-23",
+      "2020-07-23",
+      "2020-10-22",
+      "2021-01-14",
+      "2021-01-21",
+      "2021-04-22",
+      "2021-07-22",
+      "2021-10-21",
+      "2022-01-26",
+      "2022-04-28",
+      "2022-07-28",
+      "2022-10-27",
+      "2023-01-26",
+      "2023-04-27",
+      "2023-07-27",
+      "2023-10-26",
+      "2024-01-25",
+      "2024-04-25",
+      "2024-08-01",
+      "2024-10-31",
+      "2025-01-30",
+      "2025-04-24",
+      "2025-07-24",
+      "2025-10-23",
+      "2026-01-22",
+      "2026-04-23"
     ],
     "MSFT": [
       "2019-01-30",
       "2019-04-24",
       "2019-07-18",
       "2019-10-23",
-      "2020-01-29"
+      "2020-01-29",
+      "2020-04-29",
+      "2020-07-22",
+      "2020-10-27",
+      "2021-01-26",
+      "2021-04-27",
+      "2021-07-27",
+      "2021-10-26",
+      "2022-01-25",
+      "2022-04-26",
+      "2022-07-26",
+      "2022-10-25",
+      "2023-01-24",
+      "2023-04-25",
+      "2023-07-25",
+      "2023-10-24",
+      "2024-01-30",
+      "2024-04-25",
+      "2024-07-30",
+      "2024-10-30",
+      "2025-01-29",
+      "2025-04-30",
+      "2025-07-30",
+      "2025-10-29",
+      "2026-01-28",
+      "2026-04-29"
     ]
   }
 }

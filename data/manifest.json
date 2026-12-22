@@ -10,6 +10,12 @@
       "source_url": "https://emi.nasdaq.com/ITCH/Nasdaq%20ITCH/03272019.NASDAQ_ITCH50.gz",
       "trade_date": "2019-03-27"
     },
+    "calendar/fed_calendar.html": {
+      "bytes": 167170,
+      "downloaded_at_utc": "2026-12-22T20:24:08+00:00",
+      "sha256": "6f471ada9a7d94ca54fe88bea0d5da1a83ee4a8c246f491a347b633e9544918c",
+      "source_url": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
+    },
     "calendar/fed_meetings_2019.html": {
       "bytes": 97520,
       "downloaded_at_utc": "2026-12-22T19:39:38+00:00",
