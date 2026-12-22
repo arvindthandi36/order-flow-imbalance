@@ -9,7 +9,18 @@ from pathlib import Path
 
 import pytest
 
-from ofi.download import download, download_range, file_digests, part_ranges
+from ofi import config
+from ofi import download as downloader
+from ofi.download import (
+    download,
+    download_range,
+    fetch_itch_file,
+    fetch_small_file,
+    file_digests,
+    part_ranges,
+    read_manifest,
+    record_in_manifest,
+)
 
 PAYLOAD = bytes(range(256)) * 40  # 10,240 bytes of known content
 
@@ -163,3 +174,140 @@ def test_download_raises_when_a_part_fails(tmp_path: Path) -> None:
             connections=2,
         )
     assert not dest.exists()  # no final file unless every part arrived
+
+
+# --- The manifest: what was downloaded, from where, when, and its fingerprint ---
+
+
+def test_record_in_manifest_keeps_the_other_entries(tmp_path: Path) -> None:
+    manifest = tmp_path / "data" / "manifest.json"
+    assert read_manifest(manifest) == {"files": {}}  # no file yet: an empty manifest
+    record_in_manifest(manifest, "first", {"bytes": 1})
+    record_in_manifest(manifest, "second", {"bytes": 2})
+    record_in_manifest(manifest, "first", {"bytes": 3})  # the same name again replaces its entry
+    assert read_manifest(manifest) == {"files": {"first": {"bytes": 3}, "second": {"bytes": 2}}}
+
+
+class FakeResponse:
+    """Stands in for an open HTTP response: usable in a `with` block, has read()."""
+
+    def __init__(self, body: bytes) -> None:
+        self.body = body
+
+    def __enter__(self) -> FakeResponse:
+        return self
+
+    def __exit__(self, *details: object) -> None:
+        return None
+
+    def read(self) -> bytes:
+        return self.body
+
+
+def test_fetch_small_file_downloads_once_and_records_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    urls_opened: list[str] = []
+
+    def fake_open(url: str) -> FakeResponse:
+        urls_opened.append(url)
+        return FakeResponse(b"<html>meeting dates</html>")
+
+    monkeypatch.setattr(downloader, "_open", fake_open)
+    dest, manifest = tmp_path / "pages" / "fed.html", tmp_path / "manifest.json"
+
+    first = fetch_small_file("https://example.invalid/fed", dest, manifest, "calendar/fed.html")
+    second = fetch_small_file("https://example.invalid/fed", dest, manifest, "calendar/fed.html")
+
+    assert first == second == dest.read_bytes() == b"<html>meeting dates</html>"
+    assert urls_opened == ["https://example.invalid/fed"]  # the second call used the copy on disk
+    entry = read_manifest(manifest)["files"]["calendar/fed.html"]
+    assert entry["source_url"] == "https://example.invalid/fed"
+    assert entry["bytes"] == 26
+    assert entry["sha256"] == hashlib.sha256(b"<html>meeting dates</html>").hexdigest()
+    assert entry["downloaded_at_utc"].endswith("+00:00")  # a time in UTC
+
+
+def test_fetch_small_file_does_not_trust_a_copy_that_was_never_recorded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(downloader, "_open", lambda url: FakeResponse(b"from the server"))
+    dest, manifest = tmp_path / "page.html", tmp_path / "manifest.json"
+    dest.write_bytes(b"put here by hand")
+    assert fetch_small_file("https://example.invalid/page", dest, manifest, "page") == b"from the server"
+    assert read_manifest(manifest)["files"]["page"]["bytes"] == 15
+
+
+def test_fetch_small_file_refuses_a_copy_that_changed_after_it_was_recorded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(downloader, "_open", lambda url: FakeResponse(b"original"))
+    dest, manifest = tmp_path / "page.html", tmp_path / "manifest.json"
+    fetch_small_file("https://example.invalid/page", dest, manifest, "page")
+    dest.write_bytes(b"edited by hand")
+    with pytest.raises(RuntimeError, match="does not match"):
+        fetch_small_file("https://example.invalid/page", dest, manifest, "page")
+
+
+@pytest.fixture
+def fake_nasdaq(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, int]:
+    """Point the downloader at a temporary folder and a fake server that holds PAYLOAD."""
+    calls = {"size_requests": 0, "downloads": 0}
+
+    def fake_info(url: str) -> tuple[int, str]:
+        calls["size_requests"] += 1
+        return len(PAYLOAD), "Thu, 28 Mar 2019 18:26:55 GMT"
+
+    def fake_download(url: str, dest: Path, total_bytes: int) -> None:
+        calls["downloads"] += 1
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(PAYLOAD)
+
+    monkeypatch.setattr(config, "RAW_DIR", tmp_path / "raw")
+    monkeypatch.setattr(config, "MANIFEST_PATH", tmp_path / "manifest.json")
+    monkeypatch.setattr(downloader, "remote_file_info", fake_info)
+    monkeypatch.setattr(downloader, "download", fake_download)
+    return calls
+
+
+def test_fetch_itch_file_downloads_and_records_the_first_time(fake_nasdaq: dict[str, int]) -> None:
+    path = fetch_itch_file()
+    assert path == config.RAW_DIR / config.ITCH_FILENAME
+    assert path.read_bytes() == PAYLOAD
+    assert fake_nasdaq == {"size_requests": 1, "downloads": 1}
+    entry = read_manifest(config.MANIFEST_PATH)["files"][config.ITCH_FILENAME]
+    assert entry["source_url"] == config.ITCH_URL
+    assert entry["trade_date"] == config.TRADE_DATE.isoformat()
+    assert entry["bytes"] == len(PAYLOAD)
+    assert entry["md5"] == hashlib.md5(PAYLOAD).hexdigest()
+    assert entry["sha256"] == hashlib.sha256(PAYLOAD).hexdigest()
+    assert entry["server_last_modified"] == "Thu, 28 Mar 2019 18:26:55 GMT"
+
+
+def test_fetch_itch_file_needs_no_network_the_second_time(fake_nasdaq: dict[str, int]) -> None:
+    fetch_itch_file()
+    before = read_manifest(config.MANIFEST_PATH)
+    assert fetch_itch_file() == config.RAW_DIR / config.ITCH_FILENAME
+    assert fake_nasdaq == {"size_requests": 1, "downloads": 1}  # nothing new was requested
+    assert read_manifest(config.MANIFEST_PATH) == before  # and the record was not rewritten
+
+
+def test_fetch_itch_file_refuses_a_file_that_changed_on_disk(fake_nasdaq: dict[str, int]) -> None:
+    path = fetch_itch_file()
+    path.write_bytes(PAYLOAD[:-1] + b"!")  # same size, one byte different
+    with pytest.raises(RuntimeError, match="does not match the fingerprint"):
+        fetch_itch_file()
+
+
+def test_fetch_itch_file_downloads_again_if_the_file_was_deleted(fake_nasdaq: dict[str, int]) -> None:
+    path = fetch_itch_file()
+    path.unlink()
+    assert fetch_itch_file().read_bytes() == PAYLOAD  # the new copy matches the old record
+    assert fake_nasdaq == {"size_requests": 2, "downloads": 2}
+
+
+def test_fetch_itch_file_refuses_a_remote_file_of_another_size(
+    fake_nasdaq: dict[str, int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fetch_itch_file().unlink()
+    monkeypatch.setattr(downloader, "remote_file_info", lambda url: (len(PAYLOAD) + 1, ""))
+    with pytest.raises(RuntimeError, match="the manifest recorded"):
+        fetch_itch_file()
