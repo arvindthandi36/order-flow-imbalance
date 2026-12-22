@@ -76,3 +76,13 @@ def test_write_table_leaves_the_earlier_file_whole_if_the_write_is_interrupted(
     with pytest.raises(OSError, match="the disk is full"):
         write_table(pd.DataFrame({"version": [2]}), path)
     assert pd.read_parquet(path)["version"].tolist() == [1]  # the earlier file is untouched
+
+
+def test_results_files_refuse_values_that_are_not_numbers(tmp_path: Path) -> None:
+    target = tmp_path / "out.json"
+    write_json(target, {"fine": 1.5})
+    for bad in (float("nan"), float("inf"), -float("inf")):
+        with pytest.raises(ValueError, match="Out of range float values are not JSON compliant"):
+            write_json(target, {"value": bad})
+    assert json.loads(target.read_text()) == {"fine": 1.5}  # the earlier file is left as it was
+    assert not target.with_name("out.json.partial").exists()
