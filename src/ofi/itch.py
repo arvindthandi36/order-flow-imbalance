@@ -25,7 +25,7 @@ import struct
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import BinaryIO
+from typing import BinaryIO, Protocol
 
 # --- Message layouts -------------------------------------------------------
 # Format characters (see the `struct` module): c = 1 character, H = 2-byte
@@ -118,6 +118,12 @@ END_OF_SESSION = b"\x00\x00"  # a record of length zero: Nasdaq's "the file is c
 MARKET = "market"  # name used for messages that belong to no single stock (stock locate 0)
 
 
+class ByteSource(Protocol):
+    """Anything that can be read a few bytes at a time: a file, a gzip stream."""
+
+    def read(self, size: int = -1, /) -> bytes: ...
+
+
 def timestamp_ns(raw: bytes) -> int:
     """Turn the 6-byte timestamp field into nanoseconds after midnight."""
     return int.from_bytes(raw, "big")
@@ -133,7 +139,7 @@ def frame(message: bytes) -> bytes:
     return struct.pack(">H", len(message)) + message
 
 
-def read_messages(source: BinaryIO) -> Iterator[bytes]:
+def read_messages(source: ByteSource) -> Iterator[bytes]:
     """Yield the messages of an ITCH file one at a time, without their length prefix."""
     while prefix := source.read(2):
         if len(prefix) != 2:
@@ -160,7 +166,7 @@ class SplitReport:
 
 
 def split_by_stock(
-    source: BinaryIO,
+    source: ByteSource,
     out_dir: Path,
     tickers: Sequence[str],
     chunk_bytes: int = 32 * 1024 * 1024,
