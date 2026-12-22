@@ -1,0 +1,370 @@
+{
+  "day": "2012-06-21",
+  "levels": 10,
+  "deepest_level_listed_for_all_five": 10,
+  "pages": {
+    "samples_page.html": {
+      "bytes": 20321,
+      "downloaded_at_utc": "2026-12-22T22:20:54+00:00",
+      "sha256": "9b9acee5105a2eb4b0dffe8be7924502e9fd4656329a1deea4dbdd3ae4616856",
+      "source_url": "https://php.lobsterdata.com/info/DataSamples.php",
+      "sample_files_listed": [
+        {
+          "file": "LOBSTER_SampleFile_AAPL_2012-06-21_1.zip",
+          "ticker": "AAPL",
+          "date": "2012-06-21",
+          "levels": 1
+        },
+        {
+          "file": "LOBSTER_SampleFile_AAPL_2012-06-21_10.zip",
+          "ticker": "AAPL",
+          "date": "2012-06-21",
+          "levels": 10
+        },
+        {
+          "file": "LOBSTER_SampleFile_AAPL_2012-06-21_30.zip",
+          "ticker": "AAPL",
+          "date": "2012-06-21",
+          "levels": 30
+        },
+        {
+          "file": "LOBSTER_SampleFile_AAPL_2012-06-21_5.zip",
+          "ticker": "AAPL",
+          "date": "2012-06-21",
+          "levels": 5
+        },
+        {
+          "file": "LOBSTER_SampleFile_AAPL_2012-06-21_50.zip",
+          "ticker": "AAPL",
+          "date": "2012-06-21",
+          "levels": 50
+        },
+        {
+          "file": "LOBSTER_SampleFile_AMZN_2012-06-21_1.zip",
+          "ticker": "AMZN",
+          "date": "2012-06-21",
+          "levels": 1
+        },
+        {
+          "file": "LOBSTER_SampleFile_AMZN_2012-06-21_10.zip",
+          "ticker": "AMZN",
+          "date": "2012-06-21",
+          "levels": 10
+        },
+        {
+          "file": "LOBSTER_SampleFile_AMZN_2012-06-21_5.zip",
+          "ticker": "AMZN",
+          "date": "2012-06-21",
+          "levels": 5
+        },
+        {
+          "file": "LOBSTER_SampleFile_GOOG_2012-06-21_1.zip",
+          "ticker": "GOOG",
+          "date": "2012-06-21",
+          "levels": 1
+        },
+        {
+          "file": "LOBSTER_SampleFile_GOOG_2012-06-21_10.zip",
+          "ticker": "GOOG",
+          "date": "2012-06-21",
+          "levels": 10
+        },
+        {
+          "file": "LOBSTER_SampleFile_GOOG_2012-06-21_5.zip",
+          "ticker": "GOOG",
+          "date": "2012-06-21",
+          "levels": 5
+        },
+        {
+          "file": "LOBSTER_SampleFile_INTC_2012-06-21_1.zip",
+          "ticker": "INTC",
+          "date": "2012-06-21",
+          "levels": 1
+        },
+        {
+          "file": "LOBSTER_SampleFile_INTC_2012-06-21_10.zip",
+          "ticker": "INTC",
+          "date": "2012-06-21",
+          "levels": 10
+        },
+        {
+          "file": "LOBSTER_SampleFile_INTC_2012-06-21_5.zip",
+          "ticker": "INTC",
+          "date": "2012-06-21",
+          "levels": 5
+        },
+        {
+          "file": "LOBSTER_SampleFile_MSFT_2012-06-21_1.zip",
+          "ticker": "MSFT",
+          "date": "2012-06-21",
+          "levels": 1
+        },
+        {
+          "file": "LOBSTER_SampleFile_MSFT_2012-06-21_10.zip",
+          "ticker": "MSFT",
+          "date": "2012-06-21",
+          "levels": 10
+        },
+        {
+          "file": "LOBSTER_SampleFile_MSFT_2012-06-21_30.zip",
+          "ticker": "MSFT",
+          "date": "2012-06-21",
+          "levels": 30
+        },
+        {
+          "file": "LOBSTER_SampleFile_MSFT_2012-06-21_5.zip",
+          "ticker": "MSFT",
+          "date": "2012-06-21",
+          "levels": 5
+        },
+        {
+          "file": "LOBSTER_SampleFile_MSFT_2012-06-21_50.zip",
+          "ticker": "MSFT",
+          "date": "2012-06-21",
+          "levels": 50
+        },
+        {
+          "file": "LOBSTER_SampleFile_SPY_2012-06-21_30.zip",
+          "ticker": "SPY",
+          "date": "2012-06-21",
+          "levels": 30
+        },
+        {
+          "file": "LOBSTER_SampleFile_SPY_2012-06-21_50.zip",
+          "ticker": "SPY",
+          "date": "2012-06-21",
+          "levels": 50
+        }
+      ]
+    },
+    "present_site_page.html": {
+      "bytes": 457,
+      "downloaded_at_utc": "2026-12-22T22:20:54+00:00",
+      "sha256": "a5c81ff20760fdd53a035b71e9e35c5dcad63a849a951e972571a86a62abc7e0",
+      "source_url": "https://lobsterdata.com/info/DataSamples.php",
+      "sample_files_listed": []
+    }
+  },
+  "stocks": {
+    "AAPL": {
+      "file": {
+        "bytes": 7318779,
+        "covers_from_ms": 34200000,
+        "covers_to_ms": 57600000,
+        "downloaded_at_utc": "2026-12-22T22:20:56+00:00",
+        "md5": "8a3d3a44b9ff5bca0e649b320678955e",
+        "members": [
+          {
+            "bytes": 93481244,
+            "name": "AAPL_2012-06-21_34200000_57600000_orderbook_10.csv",
+            "sha256": "ed75450031996e81bdc5fc985f6afe6851c81d7b2b39bccf13c56d845fe6ff5d"
+          },
+          {
+            "bytes": 16641275,
+            "name": "AAPL_2012-06-21_34200000_57600000_message_10.csv",
+            "sha256": "6562394b996138d5c4527b1282e77a1a385e844110550c34628fbd73bc5411e5"
+          },
+          {
+            "bytes": 4790,
+            "name": "LOBSTER_SampleFiles_ReadMe.txt",
+            "sha256": "fd97b5f49391e11ef52c023ef8f3ca156baac7441b4d52240339f60844244d5b"
+          }
+        ],
+        "server_last_modified": "Mon, 26 Oct 2026 11:56:49 GMT",
+        "sha256": "326839316d67d7819ca0541ffdf73cdb044d6ae4105cce0ef9c615e8848e9d43",
+        "source_page": "https://php.lobsterdata.com/info/DataSamples.php",
+        "source_url": "https://php.lobsterdata.com/info/sample/LOBSTER_SampleFile_AAPL_2012-06-21_10.zip",
+        "trade_date": "2012-06-21"
+      },
+      "rows": 400391,
+      "first_time_ns": 34200004241176,
+      "last_time_ns": 57599913117637,
+      "events_by_type": {
+        "new_order": 191015,
+        "partial_cancel": 3260,
+        "delete": 171126,
+        "execution": 23658,
+        "hidden_execution": 11332,
+        "cross": 0,
+        "trading_action": 0
+      },
+      "times_written_with_more_than_nine_decimals": 0
+    },
+    "AMZN": {
+      "file": {
+        "bytes": 4814504,
+        "covers_from_ms": 34200000,
+        "covers_to_ms": 57600000,
+        "downloaded_at_utc": "2026-12-22T22:20:58+00:00",
+        "md5": "dead8c2f4d2f3f8d72522d88f8d6916c",
+        "members": [
+          {
+            "bytes": 63216242,
+            "name": "AMZN_2012-06-21_34200000_57600000_orderbook_10.csv",
+            "sha256": "decfe952b3fa06c9922dc8fba763a37a0fb032d4231767997e4abf2aa0d29b50"
+          },
+          {
+            "bytes": 11248750,
+            "name": "AMZN_2012-06-21_34200000_57600000_message_10.csv",
+            "sha256": "c85a75b51f3616a683f825c2e03f984535e9329a8be5ab12325130d32223a2c5"
+          },
+          {
+            "bytes": 4790,
+            "name": "LOBSTER_SampleFiles_ReadMe.txt",
+            "sha256": "fd97b5f49391e11ef52c023ef8f3ca156baac7441b4d52240339f60844244d5b"
+          }
+        ],
+        "server_last_modified": "Mon, 26 Oct 2026 11:56:49 GMT",
+        "sha256": "5cff62a609b27aef82285382ad646c4c2facc0a692a60bedda633de64c4aa54f",
+        "source_page": "https://php.lobsterdata.com/info/DataSamples.php",
+        "source_url": "https://php.lobsterdata.com/info/sample/LOBSTER_SampleFile_AMZN_2012-06-21_10.zip",
+        "trade_date": "2012-06-21"
+      },
+      "rows": 269748,
+      "first_time_ns": 34200017459617,
+      "last_time_ns": 57599959359650,
+      "events_by_type": {
+        "new_order": 131954,
+        "partial_cancel": 2917,
+        "delete": 123458,
+        "execution": 8974,
+        "hidden_execution": 2445,
+        "cross": 0,
+        "trading_action": 0
+      },
+      "times_written_with_more_than_nine_decimals": 2
+    },
+    "GOOG": {
+      "file": {
+        "bytes": 2812466,
+        "covers_from_ms": 34200000,
+        "covers_to_ms": 57600000,
+        "downloaded_at_utc": "2026-12-22T22:22:58+00:00",
+        "md5": "7841ec790df9e4015d6700cd37e2ff3b",
+        "members": [
+          {
+            "bytes": 34073243,
+            "name": "GOOG_2012-06-21_34200000_57600000_orderbook_10.csv",
+            "sha256": "9ebe00b4f1aee57aa73dcb979e1074d16554296ca32b87440ce756c60974bb53"
+          },
+          {
+            "bytes": 6094817,
+            "name": "GOOG_2012-06-21_34200000_57600000_message_10.csv",
+            "sha256": "6767177b0fd926ef9674185af9356828c30e2d4fb45b3cfed637d1c64e8eba19"
+          },
+          {
+            "bytes": 4790,
+            "name": "LOBSTER_SampleFiles_ReadMe.txt",
+            "sha256": "fd97b5f49391e11ef52c023ef8f3ca156baac7441b4d52240339f60844244d5b"
+          }
+        ],
+        "server_last_modified": "Mon, 26 Oct 2026 11:56:49 GMT",
+        "sha256": "2fa66b61c7c4d4cd3f19180aaa7f5937a26355f81b2ac8e4a84e36550e8dde4a",
+        "source_page": "https://php.lobsterdata.com/info/DataSamples.php",
+        "source_url": "https://php.lobsterdata.com/info/sample/LOBSTER_SampleFile_GOOG_2012-06-21_10.zip",
+        "trade_date": "2012-06-21"
+      },
+      "rows": 147916,
+      "first_time_ns": 34200015105074,
+      "last_time_ns": 57599871751084,
+      "events_by_type": {
+        "new_order": 71258,
+        "partial_cancel": 19,
+        "delete": 64961,
+        "execution": 7765,
+        "hidden_execution": 3913,
+        "cross": 0,
+        "trading_action": 0
+      },
+      "times_written_with_more_than_nine_decimals": 0
+    },
+    "INTC": {
+      "file": {
+        "bytes": 8266754,
+        "covers_from_ms": 34200000,
+        "covers_to_ms": 57600000,
+        "downloaded_at_utc": "2026-12-22T22:23:00+00:00",
+        "md5": "eb2fd0b0b3a00f5631212da58fc0a965",
+        "members": [
+          {
+            "bytes": 158466105,
+            "name": "INTC_2012-06-21_34200000_57600000_orderbook_10.csv",
+            "sha256": "6bc4c4dc1e92d78e46d04f9e7914df2d8c2a9231928493e7395a9085e1fc91ab"
+          },
+          {
+            "bytes": 25663091,
+            "name": "INTC_2012-06-21_34200000_57600000_message_10.csv",
+            "sha256": "199c55b35f6c62f07b058922038c0b8d168bc3be9d2de94da19c901cd3f29927"
+          },
+          {
+            "bytes": 4790,
+            "name": "LOBSTER_SampleFiles_ReadMe.txt",
+            "sha256": "fd97b5f49391e11ef52c023ef8f3ca156baac7441b4d52240339f60844244d5b"
+          }
+        ],
+        "server_last_modified": "Mon, 26 Oct 2026 11:56:49 GMT",
+        "sha256": "327121717467df0050654ba8a76e490d4dfe5a454a166294ace59b7e0877dff6",
+        "source_page": "https://php.lobsterdata.com/info/DataSamples.php",
+        "source_url": "https://php.lobsterdata.com/info/sample/LOBSTER_SampleFile_INTC_2012-06-21_10.zip",
+        "trade_date": "2012-06-21"
+      },
+      "rows": 624040,
+      "first_time_ns": 34200005742728,
+      "last_time_ns": 57599948441634,
+      "events_by_type": {
+        "new_order": 304790,
+        "partial_cancel": 8028,
+        "delete": 278739,
+        "execution": 28924,
+        "hidden_execution": 3559,
+        "cross": 0,
+        "trading_action": 0
+      },
+      "times_written_with_more_than_nine_decimals": 5
+    },
+    "MSFT": {
+      "file": {
+        "bytes": 8956947,
+        "covers_from_ms": 34200000,
+        "covers_to_ms": 57600000,
+        "downloaded_at_utc": "2026-12-22T22:23:04+00:00",
+        "md5": "f01616cf7d2167d6df480cf702d76591",
+        "members": [
+          {
+            "bytes": 170192771,
+            "name": "MSFT_2012-06-21_34200000_57600000_orderbook_10.csv",
+            "sha256": "ec2f53467cf7bfb00b5702381bea7b4a061bb4c1730454df3679b272b3561c0e"
+          },
+          {
+            "bytes": 27582358,
+            "name": "MSFT_2012-06-21_34200000_57600000_message_10.csv",
+            "sha256": "669e5c35b1eab0f7336fa9ed919002e65b08d2aabd96bb4ae88d647184e7a18d"
+          },
+          {
+            "bytes": 4790,
+            "name": "LOBSTER_SampleFiles_ReadMe.txt",
+            "sha256": "fd97b5f49391e11ef52c023ef8f3ca156baac7441b4d52240339f60844244d5b"
+          }
+        ],
+        "server_last_modified": "Mon, 26 Oct 2026 11:56:49 GMT",
+        "sha256": "0825e00ec83cb8ac8b53fd1efb7f2138b7848659e625c49621ebd9b55757be4c",
+        "source_page": "https://php.lobsterdata.com/info/DataSamples.php",
+        "source_url": "https://php.lobsterdata.com/info/sample/LOBSTER_SampleFile_MSFT_2012-06-21_10.zip",
+        "trade_date": "2012-06-21"
+      },
+      "rows": 668765,
+      "first_time_ns": 34200013994120,
+      "last_time_ns": 57599907796528,
+      "events_by_type": {
+        "new_order": 329566,
+        "partial_cancel": 5602,
+        "delete": 300183,
+        "execution": 29798,
+        "hidden_execution": 3616,
+        "cross": 0,
+        "trading_action": 0
+      },
+      "times_written_with_more_than_nine_decimals": 3
+    }
+  }
+}

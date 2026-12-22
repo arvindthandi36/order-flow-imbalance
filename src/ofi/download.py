@@ -65,6 +65,12 @@ def remote_file_info(url: str) -> tuple[int, str]:
         return int(response.headers["Content-Length"]), str(response.headers.get("Last-Modified", ""))
 
 
+def get(url: str) -> tuple[bytes, str]:
+    """Download a small file whole. Returns (its contents, its Last-Modified header)."""
+    with _open(url) as response:
+        return response.read(), str(response.headers.get("Last-Modified", ""))
+
+
 def http_chunks(url: str, first_byte: int, end_byte: int) -> Iterator[bytes]:
     """Yield bytes [first_byte, end_byte) of `url`, one chunk at a time."""
     with _open(url, byte_range=(first_byte, end_byte)) as response:

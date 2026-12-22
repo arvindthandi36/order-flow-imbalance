@@ -1,0 +1,511 @@
+"""Tests for reading LOBSTER's sample files (no network: the server is faked).
+
+The zip files used here are built inside the tests, a few lines long, in the
+layout of the real ones: a message table, an order book table and a read-me.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import zipfile
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+from ofi import config, lobster
+from ofi import download as downloader
+from ofi.days import load_tables
+from ofi.download import read_manifest
+from ofi.lobster import (
+    count_long_times,
+    deepest_level_for_all,
+    describe_sample,
+    fetch_sample,
+    listed_samples,
+    read_sample,
+    sample_filename,
+    sample_path,
+    sample_url,
+    time_ns_from_text,
+)
+
+# Three events for a stock called TEST, with a book of two levels a side.
+#   1. 09:30:00.5        a buy order (id 11) for 100 shares at 10.00 joins
+#   2. 09:30:01          a sell order (id 12) for 300 shares at 10.02 joins
+#   3. 09:30:01.25       40 shares of order 12 are executed
+MESSAGE_LINES = [
+    "34200.5,1,11,100,100000,1",
+    "34201,1,12,300,100200,-1",
+    "34201.25,4,12,40,100200,-1",
+]
+# ask price 1, ask size 1, bid price 1, bid size 1, ask price 2, ask size 2, bid price 2, bid size 2
+BOOK_LINES = [
+    "100300,500,100000,100,9999999999,0,99900,200",
+    "100200,300,100000,100,100300,500,99900,200",
+    "100200,260,100000,100,100300,500,99900,200",
+]
+MESSAGE_NAME = "TEST_2012-06-21_34200000_57600000_message_2.csv"
+BOOK_NAME = "TEST_2012-06-21_34200000_57600000_orderbook_2.csv"
+README = b"Sample Files Readme\n"
+SERVER_DATE = "Mon, 26 Oct 2026 11:56:49 GMT"
+
+
+def make_zip(members: dict[str, bytes] | None = None) -> bytes:
+    """A zip file holding `members` (by default the three files of a sound sample)."""
+    if members is None:
+        members = {
+            BOOK_NAME: "\n".join(BOOK_LINES).encode() + b"\n",
+            MESSAGE_NAME: "\n".join(MESSAGE_LINES).encode() + b"\n",
+            "LOBSTER_SampleFiles_ReadMe.txt": README,
+        }
+    buffer = io.BytesIO()
+    # ZIP_STORED keeps each file's bytes as they are, which lets a test damage one.
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_STORED) as archive:
+        for name, body in members.items():
+            archive.writestr(name, body)
+    return buffer.getvalue()
+
+
+@pytest.fixture
+def tiny_lobster(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Settings for one stock, TEST, with two levels, and every folder in a temporary place."""
+    monkeypatch.setattr(config, "TICKERS", ("TEST",))
+    monkeypatch.setattr(config, "LOBSTER_LEVELS", 2)
+    monkeypatch.setattr(config, "LOBSTER_RAW_DIR", tmp_path / "raw" / "lobster")
+    monkeypatch.setattr(config, "PROCESSED_DIR", tmp_path / "processed")
+    monkeypatch.setattr(config, "RESULTS_DIR", tmp_path / "results")
+    monkeypatch.setattr(config, "MANIFEST_PATH", tmp_path / "manifest.json")
+    return tmp_path
+
+
+def serve(monkeypatch: pytest.MonkeyPatch, content: bytes) -> list[str]:
+    """Make the fake server answer every zip request with `content`. Returns the list of addresses asked for."""
+    asked: list[str] = []
+
+    def fake_get(url: str) -> tuple[bytes, str]:
+        asked.append(url)
+        return content, SERVER_DATE
+
+    monkeypatch.setattr(lobster, "get", fake_get)
+    return asked
+
+
+# --- names and addresses ----------------------------------------------------
+
+
+def test_the_name_and_address_of_a_sample_file() -> None:
+    assert sample_filename("AAPL") == "LOBSTER_SampleFile_AAPL_2012-06-21_10.zip"
+    assert sample_url("AAPL") == "https://php.lobsterdata.com/info/sample/LOBSTER_SampleFile_AAPL_2012-06-21_10.zip"
+    assert lobster.manifest_key("AAPL") == "lobster/LOBSTER_SampleFile_AAPL_2012-06-21_10.zip"
+    # Each downloaded file sits in a folder of its own.
+    assert sample_path("AAPL") == config.LOBSTER_RAW_DIR / "AAPL" / "LOBSTER_SampleFile_AAPL_2012-06-21_10.zip"
+    assert sample_path("MSFT").parent != sample_path("AAPL").parent
+
+
+# --- what a page lists ------------------------------------------------------
+
+PAGE = """
+<a href="sample/LOBSTER_SampleFile_AAPL_2012-06-21_1.zip">AAPL level 1</a>
+<a href="sample/LOBSTER_SampleFile_AAPL_2012-06-21_10.zip">AAPL level 10</a>
+<a href="sample/LOBSTER_SampleFile_AAPL_2012-06-21_10.zip">the same file, linked twice</a>
+<a href="sample/LOBSTER_SampleFile_AAPL_2012-06-21_50.zip">AAPL level 50</a>
+<a href="sample/LOBSTER_SampleFile_MSFT_2012-06-21_10.zip">MSFT level 10</a>
+<a href="sample/LOBSTER_SampleFile_MSFT_2012-06-21_5.zip">MSFT level 5</a>
+<a href="sample/LOBSTER_SampleFile_MSFT_2012-06-22_50.zip">MSFT, another day</a>
+<a href="other/Something_else.zip">not a sample file</a>
+"""
+
+
+def test_listed_samples_reads_each_file_name_once() -> None:
+    assert listed_samples(PAGE) == [
+        {"file": "LOBSTER_SampleFile_AAPL_2012-06-21_1.zip", "ticker": "AAPL", "date": "2012-06-21", "levels": 1},
+        {"file": "LOBSTER_SampleFile_AAPL_2012-06-21_10.zip", "ticker": "AAPL", "date": "2012-06-21", "levels": 10},
+        {"file": "LOBSTER_SampleFile_AAPL_2012-06-21_50.zip", "ticker": "AAPL", "date": "2012-06-21", "levels": 50},
+        {"file": "LOBSTER_SampleFile_MSFT_2012-06-21_10.zip", "ticker": "MSFT", "date": "2012-06-21", "levels": 10},
+        {"file": "LOBSTER_SampleFile_MSFT_2012-06-21_5.zip", "ticker": "MSFT", "date": "2012-06-21", "levels": 5},
+        {"file": "LOBSTER_SampleFile_MSFT_2012-06-22_50.zip", "ticker": "MSFT", "date": "2012-06-22", "levels": 50},
+    ]
+    assert listed_samples("<html>a page with no links to sample files</html>") == []
+
+
+def test_the_deepest_level_that_every_stock_has() -> None:
+    samples = listed_samples(PAGE)
+    # AAPL has 1, 10 and 50 on the day; MSFT has 5 and 10 (its 50 is for another day).
+    assert deepest_level_for_all(samples, ("AAPL", "MSFT"), "2012-06-21") == 10
+    assert deepest_level_for_all(samples, ("AAPL",), "2012-06-21") == 50
+    assert deepest_level_for_all(samples, ("MSFT",), "2012-06-22") == 50
+    # A stock with no file that day leaves nothing in common. So do stocks with no level in common.
+    assert deepest_level_for_all(samples, ("AAPL", "INTC"), "2012-06-21") is None
+    assert deepest_level_for_all(samples, ("AAPL", "MSFT"), "2012-06-22") is None
+    only_one_each = [s for s in samples if (s["ticker"], s["levels"]) in {("AAPL", 1), ("MSFT", 5)}]
+    assert deepest_level_for_all(only_one_each, ("AAPL", "MSFT"), "2012-06-21") is None
+    assert deepest_level_for_all(samples, (), "2012-06-21") is None
+
+
+# --- times ------------------------------------------------------------------
+
+
+def as_ns(*texts: str) -> list[int]:
+    result: list[int] = time_ns_from_text(pd.Series(list(texts), dtype=str)).tolist()
+    return result
+
+
+def test_times_are_read_digit_by_digit() -> None:
+    # 34,200 s = 09:30:00. The first row of LOBSTER's AAPL file is 34200.004241176.
+    assert as_ns("34200.004241176") == [34_200_004_241_176]
+    # Fewer than nine decimals: zeros are missing on the RIGHT. ".5" is half a second.
+    assert as_ns("34200.5", "34200.05", "34200") == [34_200_500_000_000, 34_200_050_000_000, 34_200_000_000_000]
+    # The last nanosecond before 16:00:00, and a time before 10:00:00 written with one digit of seconds.
+    assert as_ns("57599.999999999", "7.000000001") == [57_599_999_999_999, 7_000_000_001]
+
+
+def test_a_time_with_stray_digits_is_read_as_the_nearest_nanosecond() -> None:
+    # Two of the real times in LOBSTER's AMZN file. The text is what a computer
+    # prints after adding the seconds and the nanoseconds as decimal fractions:
+    assert repr(36754 + 716797047 * 1e-9) == "36754.716797047004"
+    assert repr(43002 + 632812672 * 1e-9) == "43002.632812672004"
+    assert as_ns("36754.716797047004", "43002.632812672004") == [36_754_716_797_047, 43_002_632_812_672]
+    # Stray digits just BELOW a whole nanosecond round up: ...788.996 is ...789.
+    assert as_ns("100.123456788996") == [100_123_456_789]
+    # Rounding up can carry into the next second: 99.99999999999 is 100 s to within 0.01 ns.
+    assert as_ns("99.99999999999") == [100_000_000_000]
+    # 0.05 ns away is still accepted (the limit), on either side.
+    assert as_ns("5.00000000005", "5.00000000095") == [5_000_000_000, 5_000_000_001]
+    assert count_long_times(pd.Series(["36754.716797047004", "34200.5", "34200", "100.123456788996"])) == 2
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "36754.7167970475",  # half a nanosecond beyond: not a slip of arithmetic
+        "34200.0042411761",  # a tenth of a nanosecond beyond
+        "5.00000000006",  # just outside the limit of 0.05 ns
+        "5.00000000094",
+        "abc",
+        "-1.5",
+        "1e5",
+        "34200.",
+        ".5",
+        "34200,5",
+        " 34200.5",
+        "",
+    ],
+)
+def test_anything_that_is_not_a_time_in_whole_nanoseconds_is_refused(text: str) -> None:
+    with pytest.raises(ValueError, match="nanoseconds|decimal digits"):
+        as_ns("34200.5", text)
+
+
+# --- is this the zip file expected? -----------------------------------------
+
+
+def test_describe_sample_lists_what_a_sound_file_holds(tiny_lobster: Path) -> None:
+    described = describe_sample(make_zip(), "TEST")
+    message_bytes = "\n".join(MESSAGE_LINES).encode() + b"\n"
+    book_bytes = "\n".join(BOOK_LINES).encode() + b"\n"
+    assert described == {
+        "covers_from_ms": 34_200_000,  # 09:30:00 in milliseconds after midnight
+        "covers_to_ms": 57_600_000,  # 16:00:00
+        "members": [
+            {"name": BOOK_NAME, "bytes": len(book_bytes), "sha256": hashlib.sha256(book_bytes).hexdigest()},
+            {"name": MESSAGE_NAME, "bytes": len(message_bytes), "sha256": hashlib.sha256(message_bytes).hexdigest()},
+            {"name": "LOBSTER_SampleFiles_ReadMe.txt", "bytes": 20, "sha256": hashlib.sha256(README).hexdigest()},
+        ],
+    }
+
+
+def test_a_page_in_place_of_a_zip_file_is_refused(tiny_lobster: Path) -> None:
+    with pytest.raises(RuntimeError, match="did not send a zip file.*login"):
+        describe_sample(b"<html><body>Please sign in to download</body></html>", "TEST")
+
+
+def test_a_damaged_zip_file_is_refused(tiny_lobster: Path) -> None:
+    sound = make_zip()
+    # Change one character of the message table inside the file: its checksum no longer fits.
+    position = sound.index(b"34200.5,1,11")
+    damaged = sound[:position] + b"9" + sound[position + 1 :]
+    with pytest.raises(RuntimeError, match="fails its checksum"):
+        describe_sample(damaged, "TEST")
+
+
+@pytest.mark.parametrize(
+    ("members", "complaint"),
+    [
+        # tables for another stock, another day, another number of levels
+        ({"OTHR_2012-06-21_34200000_57600000_message_2.csv": b"", BOOK_NAME: b""}, "is not a table for TEST"),
+        ({"TEST_2012-06-22_34200000_57600000_message_2.csv": b"", BOOK_NAME: b""}, "is not a table for TEST"),
+        ({"TEST_2012-06-21_34200000_57600000_message_5.csv": b"", BOOK_NAME: b""}, "is not a table for TEST"),
+        # one table missing, or one too many
+        ({MESSAGE_NAME: b""}, "should hold a message table and an order book table"),
+        ({"LOBSTER_SampleFiles_ReadMe.txt": README}, "should hold a message table and an order book table"),
+        (
+            {MESSAGE_NAME: b"", "TEST_2012-06-21_34200000_37800000_message_2.csv": b"", BOOK_NAME: b""},
+            "more than one message table",
+        ),
+        # the two tables are for different hours
+        ({MESSAGE_NAME: b"", "TEST_2012-06-21_34200000_37800000_orderbook_2.csv": b""}, "cover different times"),
+    ],
+)
+def test_a_zip_file_with_the_wrong_tables_is_refused(
+    tiny_lobster: Path, members: dict[str, bytes], complaint: str
+) -> None:
+    with pytest.raises(RuntimeError, match=complaint):
+        describe_sample(make_zip(members), "TEST")
+
+
+def test_a_table_that_claims_to_be_enormous_is_refused(tiny_lobster: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # The order book table here is 131 bytes: lines of 44, 42 and 42 characters, each with a line end.
+    monkeypatch.setattr(lobster, "MAX_MEMBER_BYTES", 130)
+    with pytest.raises(RuntimeError, match="orderbook_2.csv claims to be 131 bytes: refused"):
+        describe_sample(make_zip(), "TEST")
+    monkeypatch.setattr(lobster, "MAX_MEMBER_BYTES", 131)  # exactly at the limit is allowed
+    assert describe_sample(make_zip(), "TEST")["covers_from_ms"] == 34_200_000
+
+
+# --- reading the tables -----------------------------------------------------
+
+
+def test_read_sample_gives_the_two_tables_as_whole_numbers(tiny_lobster: Path) -> None:
+    path = tiny_lobster / "sample.zip"
+    path.write_bytes(make_zip())
+    messages, book, notes = read_sample(path, "TEST")
+
+    assert messages.columns.tolist() == ["time_ns", "event", "order_id", "size", "price", "direction"]
+    assert messages.to_numpy().tolist() == [
+        [34_200_500_000_000, 1, 11, 100, 100_000, 1],
+        [34_201_000_000_000, 1, 12, 300, 100_200, -1],
+        [34_201_250_000_000, 4, 12, 40, 100_200, -1],
+    ]
+    assert book.columns.tolist() == [
+        "ask_price_1", "ask_size_1", "bid_price_1", "bid_size_1",
+        "ask_price_2", "ask_size_2", "bid_price_2", "bid_size_2",
+    ]  # fmt: skip
+    assert book.to_numpy().tolist() == [
+        [100_300, 500, 100_000, 100, 9_999_999_999, 0, 99_900, 200],  # no second ask level yet
+        [100_200, 300, 100_000, 100, 100_300, 500, 99_900, 200],
+        [100_200, 260, 100_000, 100, 100_300, 500, 99_900, 200],
+    ]
+    assert {str(kind) for kind in [*messages.dtypes, *book.dtypes]} == {"int64"}
+    assert notes == {"times_written_with_more_than_nine_decimals": 0}
+
+
+def test_read_sample_counts_the_times_it_had_to_round(tiny_lobster: Path) -> None:
+    lines = [MESSAGE_LINES[0], "34200.716797047004,1,12,300,100200,-1", MESSAGE_LINES[2]]
+    path = tiny_lobster / "sample.zip"
+    path.write_bytes(make_zip({MESSAGE_NAME: "\n".join(lines).encode(), BOOK_NAME: "\n".join(BOOK_LINES).encode()}))
+    messages, _, notes = read_sample(path, "TEST")
+    assert messages["time_ns"].tolist() == [34_200_500_000_000, 34_200_716_797_047, 34_201_250_000_000]
+    assert notes == {"times_written_with_more_than_nine_decimals": 1}
+
+
+@pytest.mark.parametrize(
+    ("message_lines", "book_lines", "complaint"),
+    [
+        # a seventh field on every message line
+        ([line + ",XYZ" for line in MESSAGE_LINES], BOOK_LINES, "message table has 7 columns, not 6"),
+        # an order book with one level too few for the settings
+        (MESSAGE_LINES, ["100300,500,100000,100"] * 3, "order book table has 4 columns, not 8"),
+        # one line fewer in one table than in the other
+        (MESSAGE_LINES[:2], BOOK_LINES, "2 message lines but 3 order book lines"),
+        # a size that is not a whole number
+        (["34200.5,1,11,100.5,100000,1", *MESSAGE_LINES[1:]], BOOK_LINES, "invalid literal|could not convert|100.5"),
+    ],
+)
+def test_read_sample_refuses_tables_of_the_wrong_shape(
+    tiny_lobster: Path, message_lines: list[str], book_lines: list[str], complaint: str
+) -> None:
+    path = tiny_lobster / "sample.zip"
+    path.write_bytes(
+        make_zip({MESSAGE_NAME: "\n".join(message_lines).encode(), BOOK_NAME: "\n".join(book_lines).encode()})
+    )
+    with pytest.raises(ValueError, match=complaint):
+        read_sample(path, "TEST")
+
+
+# --- downloading and recording ----------------------------------------------
+
+
+def test_fetch_sample_downloads_once_and_records_the_file(tiny_lobster: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    content = make_zip()
+    asked = serve(monkeypatch, content)
+
+    path = fetch_sample("TEST")
+    assert path == tiny_lobster / "raw" / "lobster" / "TEST" / "LOBSTER_SampleFile_TEST_2012-06-21_2.zip"
+    assert path.read_bytes() == content
+    assert [entry.name for entry in path.parent.iterdir()] == [path.name]  # nothing else left behind
+    assert asked == ["https://php.lobsterdata.com/info/sample/LOBSTER_SampleFile_TEST_2012-06-21_2.zip"]
+
+    entry = read_manifest(config.MANIFEST_PATH)["files"]["lobster/LOBSTER_SampleFile_TEST_2012-06-21_2.zip"]
+    assert entry["source_url"] == asked[0]
+    assert entry["source_page"] == "https://php.lobsterdata.com/info/DataSamples.php"
+    assert entry["trade_date"] == "2012-06-21"
+    assert entry["bytes"] == len(content)
+    assert entry["sha256"] == hashlib.sha256(content).hexdigest()
+    assert entry["md5"] == hashlib.md5(content).hexdigest()
+    assert entry["server_last_modified"] == SERVER_DATE
+    assert entry["downloaded_at_utc"].endswith("+00:00")  # a time in UTC
+    assert (entry["covers_from_ms"], entry["covers_to_ms"]) == (34_200_000, 57_600_000)
+    names_inside = [member["name"] for member in entry["members"]]
+    assert names_inside == [BOOK_NAME, MESSAGE_NAME, "LOBSTER_SampleFiles_ReadMe.txt"]
+
+    # The second time, the copy on disk is checked against the record and no request is made.
+    assert fetch_sample("TEST") == path
+    assert len(asked) == 1
+
+
+def test_fetch_sample_refuses_a_file_that_changed_on_disk(tiny_lobster: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    serve(monkeypatch, make_zip())
+    path = fetch_sample("TEST")
+    path.write_bytes(path.read_bytes() + b"edited")
+    with pytest.raises(RuntimeError, match="does not match the fingerprint recorded"):
+        fetch_sample("TEST")
+
+
+def test_fetch_sample_downloads_again_if_the_file_was_deleted(
+    tiny_lobster: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked = serve(monkeypatch, make_zip())
+    path = fetch_sample("TEST")
+    recorded = config.MANIFEST_PATH.read_text()
+    path.unlink()
+    assert fetch_sample("TEST") == path
+    assert path.read_bytes() == make_zip()
+    assert len(asked) == 2
+    assert config.MANIFEST_PATH.read_text() == recorded  # the record is the first download's and is not rewritten
+
+
+def test_fetch_sample_refuses_a_download_that_is_not_the_file_recorded(
+    tiny_lobster: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    serve(monkeypatch, make_zip())
+    path = fetch_sample("TEST")
+    path.unlink()
+    # The server now sends a sound sample file with other contents.
+    other = make_zip({MESSAGE_NAME: b"34200.5,1,11,100,100000,1\n", BOOK_NAME: b"100300,500,100000,100,0,0,0,0\n"})
+    serve(monkeypatch, other)
+    with pytest.raises(RuntimeError, match="no longer the file recorded"):
+        fetch_sample("TEST")
+    assert not path.exists()  # and the stranger is not kept
+
+
+def test_fetch_sample_keeps_nothing_when_the_server_sends_a_page(
+    tiny_lobster: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    serve(monkeypatch, b"<html>Please sign in</html>")
+    with pytest.raises(RuntimeError, match="did not send a zip file"):
+        fetch_sample("TEST")
+    assert not sample_path("TEST").exists()
+    assert read_manifest(config.MANIFEST_PATH)["files"] == {}
+
+
+# --- the whole step ---------------------------------------------------------
+
+
+class FakeResponse:
+    """Stands in for an open HTTP response: usable in a `with` block, has read()."""
+
+    def __init__(self, body: bytes) -> None:
+        self.body = body
+
+    def __enter__(self) -> FakeResponse:
+        return self
+
+    def __exit__(self, *details: object) -> None:
+        return None
+
+    def read(self) -> bytes:
+        return self.body
+
+
+def serve_pages(monkeypatch: pytest.MonkeyPatch, samples_page: str) -> None:
+    pages = {
+        config.LOBSTER_PAGE_URL: samples_page.encode(),
+        config.LOBSTER_PRESENT_PAGE_URL: b"<html>an application with no links</html>",
+    }
+    monkeypatch.setattr(downloader, "_open", lambda url: FakeResponse(pages[url]))
+
+
+LISTING = """
+<a href="sample/LOBSTER_SampleFile_TEST_2012-06-21_1.zip">level 1</a>
+<a href="sample/LOBSTER_SampleFile_TEST_2012-06-21_2.zip">level 2</a>
+"""
+
+
+def test_run_reads_saves_and_summarises_the_day(tiny_lobster: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    serve_pages(monkeypatch, LISTING)
+    serve(monkeypatch, make_zip())
+
+    summary = lobster.run()
+
+    assert (summary["day"], summary["levels"], summary["deepest_level_listed_for_all_five"]) == ("2012-06-21", 2, 2)
+    # What each page said: the first lists the two files, the present site's page lists none.
+    listing = summary["pages"]["samples_page.html"]
+    assert [sample["levels"] for sample in listing["sample_files_listed"]] == [1, 2]
+    assert listing["source_url"] == "https://php.lobsterdata.com/info/DataSamples.php"
+    assert listing["sha256"] == hashlib.sha256(LISTING.encode()).hexdigest()
+    present = summary["pages"]["present_site_page.html"]
+    assert present["source_url"] == "https://lobsterdata.com/info/DataSamples.php"
+    assert (present["bytes"], present["sample_files_listed"]) == (41, [])
+    # The stock: its file as recorded in the manifest, and what the tables hold.
+    stock = summary["stocks"]["TEST"]
+    recorded = read_manifest(config.MANIFEST_PATH)["files"]
+    assert stock["file"] == recorded["lobster/LOBSTER_SampleFile_TEST_2012-06-21_2.zip"]
+    assert stock["rows"] == 3
+    assert (stock["first_time_ns"], stock["last_time_ns"]) == (34_200_500_000_000, 34_201_250_000_000)
+    assert stock["events_by_type"] == {
+        "new_order": 2, "partial_cancel": 0, "delete": 0, "execution": 1,
+        "hidden_execution": 0, "cross": 0, "trading_action": 0,
+    }  # fmt: skip
+    assert stock["times_written_with_more_than_nine_decimals"] == 0
+
+    # The tables are saved in the day's folder, and the summary is written to the results.
+    messages, book = load_tables("2012-06-21", "TEST")
+    assert messages["size"].tolist() == [100, 300, 40]
+    assert book["ask_size_1"].tolist() == [500, 300, 260]
+    assert json.loads((tiny_lobster / "results" / "lobster_files.json").read_text()) == summary
+    # The two pages are kept next to the data, and all three downloads are in the manifest.
+    assert sorted(path.name for path in (tiny_lobster / "raw" / "lobster" / "pages").iterdir()) == [
+        "present_site_page.html",
+        "samples_page.html",
+    ]
+    assert sorted(read_manifest(config.MANIFEST_PATH)["files"]) == [
+        "lobster/LOBSTER_SampleFile_TEST_2012-06-21_2.zip",
+        "lobster/present_site_page.html",
+        "lobster/samples_page.html",
+    ]
+
+
+def test_run_stops_if_the_page_does_not_list_the_file(tiny_lobster: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    serve_pages(monkeypatch, '<a href="sample/LOBSTER_SampleFile_TEST_2012-06-21_1.zip">level 1</a>')
+    asked = serve(monkeypatch, make_zip())
+    with pytest.raises(RuntimeError, match="does not list .*LOBSTER_SampleFile_TEST_2012-06-21_2.zip"):
+        lobster.run()
+    assert asked == []  # nothing was downloaded
+
+
+def test_run_stops_if_a_deeper_level_is_offered_for_every_stock(
+    tiny_lobster: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    deeper = LISTING + '<a href="sample/LOBSTER_SampleFile_TEST_2012-06-21_5.zip">level 5</a>'
+    serve_pages(monkeypatch, deeper)
+    serve(monkeypatch, make_zip())
+    with pytest.raises(RuntimeError, match="deepest level the page offers .* is 5, but the settings ask for 2"):
+        lobster.run()
+
+
+def test_get_returns_the_contents_and_the_date_header(monkeypatch: pytest.MonkeyPatch) -> None:
+    class Reply(FakeResponse):
+        headers = {"Last-Modified": SERVER_DATE}
+
+    monkeypatch.setattr(downloader, "_open", lambda url: Reply(b"the bytes of " + url.encode()))
+    address = "https://example.invalid/file.zip"
+    assert downloader.get(address) == (b"the bytes of https://example.invalid/file.zip", SERVER_DATE)
+
+    class ReplyWithoutDate(FakeResponse):
+        headers: dict[str, str] = {}
+
+    monkeypatch.setattr(downloader, "_open", lambda url: ReplyWithoutDate(b"x"))
+    assert downloader.get("https://example.invalid/file.zip") == (b"x", "")

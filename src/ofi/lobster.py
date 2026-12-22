@@ -1,0 +1,380 @@
+"""The second day: LOBSTER's free sample files for 21 June 2012.
+
+Run with:  python -m ofi.lobster
+
+LOBSTER (lobsterdata.com) rebuilds Nasdaq order books from the same ITCH feed
+that ofi.build reads, and publishes one day of them as free samples. For each
+stock there is one zip file that holds two tables as text, with no header row:
+
+* a message file, one line per event:
+      time, event type, order ID, size, price, direction
+* an order book file, one line per event, the book straight after it:
+      ask price 1, ask size 1, bid price 1, bid size 1, ask price 2, ...
+
+Line i of one file belongs with line i of the other. Time is in seconds after
+midnight, written with decimals down to the nanosecond. Prices are whole
+numbers of 1/10,000 dollar. A level with no orders has price 9,999,999,999
+(ask) or -9,999,999,999 (bid) and size 0. These are the conventions that
+ofi.build copies, so the tables read here have the same layout as the ones
+built there, and they are saved in the same way (see ofi.days).
+
+What this module does, in order:
+
+1. records what LOBSTER's sample pages say (which files are listed, and what
+   the page on its present site returns), so that statements about where the
+   data came from rest on something saved;
+2. downloads each stock's zip file, tests it, and writes its address, download
+   time, size and fingerprints to the manifest (data/manifest.json);
+3. reads the two tables out of each zip file, exactly, and saves them.
+
+Nothing is ever unpacked to disk: the files inside a zip are read by name,
+straight from it. The zip files stay as LOBSTER served them.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import re
+import zipfile
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+from ofi import config
+from ofi.build import book_columns
+from ofi.days import COMMON_COLUMNS, events_by_type, save_tables
+from ofi.download import (
+    CHUNK_BYTES,
+    fetch_small_file,
+    file_digests,
+    get,
+    modified_at_utc,
+    read_manifest,
+    record_in_manifest,
+)
+from ofi.files import write_json
+
+# A sample file's name gives the stock, the day and the number of levels, as in
+# LOBSTER_SampleFile_AAPL_2012-06-21_10.zip.
+SAMPLE_NAME = re.compile(r"LOBSTER_SampleFile_([A-Z]+)_(\d{4}-\d{2}-\d{2})_(\d+)\.zip")
+# The tables inside are named <TICKER>_<day>_<start>_<end>_message_<levels>.csv
+# and ..._orderbook_<levels>.csv, where start and end are the times the file
+# covers, in milliseconds after midnight.
+MEMBER_NAME = re.compile(r"([A-Z]+)_(\d{4}-\d{2}-\d{2})_(\d+)_(\d+)_(message|orderbook)_(\d+)\.csv")
+# No table in the samples comes near this size. A zip file that claims to hold
+# something larger is refused before it is read.
+MAX_MEMBER_BYTES: int = 2 * 1024**3
+
+
+def sample_filename(ticker: str) -> str:
+    """The name of one stock's sample file."""
+    return f"LOBSTER_SampleFile_{ticker}_{config.LOBSTER_DATE.isoformat()}_{config.LOBSTER_LEVELS}.zip"
+
+
+def sample_url(ticker: str) -> str:
+    """The address one stock's sample file is downloaded from."""
+    return config.LOBSTER_FILES_URL + sample_filename(ticker)
+
+
+def sample_path(ticker: str) -> Path:
+    """Where one stock's sample file is kept: in a folder of its own."""
+    return config.LOBSTER_RAW_DIR / ticker / sample_filename(ticker)
+
+
+def manifest_key(ticker: str) -> str:
+    """The name under which one stock's sample file is recorded in the manifest."""
+    return f"lobster/{sample_filename(ticker)}"
+
+
+def listed_samples(page: str) -> list[dict[str, Any]]:
+    """The sample files a page links to: name, ticker, day and number of levels."""
+    found = {match.group(0): match for match in SAMPLE_NAME.finditer(page)}
+    return [
+        {"file": name, "ticker": match.group(1), "date": match.group(2), "levels": int(match.group(3))}
+        for name, match in sorted(found.items())
+    ]
+
+
+def deepest_level_for_all(samples: list[dict[str, Any]], tickers: tuple[str, ...], day: str) -> int | None:
+    """The largest number of levels that the listed files offer for every one of `tickers`."""
+    per_ticker = [
+        {sample["levels"] for sample in samples if sample["ticker"] == ticker and sample["date"] == day}
+        for ticker in tickers
+    ]
+    shared = set.intersection(*per_ticker) if per_ticker else set()
+    return max(shared) if shared else None
+
+
+def describe_sample(content: bytes, ticker: str) -> dict[str, Any]:
+    """Check that `content` is the zip file expected for `ticker`, and list what it holds.
+
+    Raises an error unless it is a sound zip file that holds exactly one message
+    table and one order book table for this stock, this day and this number of
+    levels. Returns the time span the tables cover (from their names) and the
+    name, size and SHA-256 fingerprint of every file inside.
+    """
+    if not content.startswith(b"PK"):  # every zip file starts with these two letters
+        raise RuntimeError(
+            f"LOBSTER's server did not send a zip file for {ticker}: it sent {len(content):,} bytes that "
+            f"begin {content[:60]!r}. The samples may now need a login or a request form. "
+            "This script does not log in: the files would have to be obtained another way."
+        )
+    with zipfile.ZipFile(io.BytesIO(content)) as archive:
+        # A zip file carries a checksum (CRC-32) of each file inside it.
+        # testzip() reads every one and names the first that fails.
+        damaged = archive.testzip()
+        if damaged is not None:
+            raise RuntimeError(
+                f"{damaged} inside the zip file for {ticker} fails its checksum: the download is damaged"
+            )
+        tables = _tables_inside(archive, ticker)
+        members = []
+        for info in archive.infolist():
+            fingerprint = hashlib.sha256()
+            with archive.open(info) as source:
+                while chunk := source.read(CHUNK_BYTES):
+                    fingerprint.update(chunk)
+            members.append({"name": info.filename, "bytes": info.file_size, "sha256": fingerprint.hexdigest()})
+    return {
+        "covers_from_ms": tables["start_ms"],
+        "covers_to_ms": tables["end_ms"],
+        "members": members,
+    }
+
+
+def _tables_inside(archive: zipfile.ZipFile, ticker: str) -> dict[str, Any]:
+    """Find the message table and the order book table in an open zip file."""
+    day = config.LOBSTER_DATE.isoformat()
+    found: dict[str, zipfile.ZipInfo] = {}
+    spans = set()
+    for info in archive.infolist():
+        match = MEMBER_NAME.fullmatch(info.filename)
+        if match is None:
+            continue  # the read-me file, for instance
+        name_ticker, name_day, start_ms, end_ms, kind, levels = match.groups()
+        if (name_ticker, name_day, int(levels)) != (ticker, day, config.LOBSTER_LEVELS):
+            raise RuntimeError(
+                f"{info.filename} is not a table for {ticker} on {day} at {config.LOBSTER_LEVELS} levels"
+            )
+        if kind in found:
+            raise RuntimeError(f"the zip file for {ticker} holds more than one {kind} table")
+        if info.file_size > MAX_MEMBER_BYTES:
+            raise RuntimeError(f"{info.filename} claims to be {info.file_size:,} bytes: refused")
+        found[kind] = info
+        spans.add((int(start_ms), int(end_ms)))
+    if set(found) != {"message", "orderbook"}:
+        raise RuntimeError(
+            f"the zip file for {ticker} should hold a message table and an order book table; "
+            f"it holds {sorted(info.filename for info in archive.infolist())}"
+        )
+    if len(spans) != 1:
+        raise RuntimeError(f"the two tables for {ticker} cover different times: {sorted(spans)}")
+    start_ms, end_ms = spans.pop()
+    return {"message": found["message"], "orderbook": found["orderbook"], "start_ms": start_ms, "end_ms": end_ms}
+
+
+def fetch_sample(ticker: str) -> Path:
+    """Make sure one stock's sample file is on disk, verified and recorded.
+
+    First run: download, check that it is the zip file expected, save it, and
+    write the manifest entry (address, download time, size, fingerprints, and
+    the name, size and fingerprint of each file inside). Later runs need no
+    network: the file on disk is compared with the recorded fingerprint. If
+    the file has been deleted it is downloaded again and must match the record.
+    """
+    dest = sample_path(ticker)
+    recorded = read_manifest(config.MANIFEST_PATH)["files"].get(manifest_key(ticker))
+    if recorded is not None and dest.exists():
+        if file_digests(dest)["sha256"] != recorded["sha256"]:
+            raise RuntimeError(
+                f"{dest} does not match the fingerprint recorded in the manifest. "
+                "Delete that file and run again to download a fresh copy."
+            )
+        return dest
+
+    url = sample_url(ticker)
+    print(f"downloading {url}", flush=True)
+    content, last_modified = get(url)
+    sha256 = hashlib.sha256(content).hexdigest()
+    if recorded is not None and sha256 != recorded["sha256"]:
+        raise RuntimeError(
+            f"{url} is no longer the file recorded in the manifest (expected SHA-256 {recorded['sha256']}, "
+            f"got {sha256}). The saved results describe a file that can no longer be downloaded."
+        )
+    inside = describe_sample(content, ticker)  # raises unless it is the zip file expected
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    partial = dest.with_name(dest.name + ".partial")
+    partial.write_bytes(content)
+    partial.replace(dest)
+    if recorded is None:
+        record_in_manifest(
+            config.MANIFEST_PATH,
+            manifest_key(ticker),
+            {
+                "source_url": url,
+                "source_page": config.LOBSTER_PAGE_URL,
+                "trade_date": config.LOBSTER_DATE.isoformat(),
+                "downloaded_at_utc": modified_at_utc(dest),
+                "bytes": len(content),
+                "md5": hashlib.md5(content).hexdigest(),
+                "sha256": sha256,
+                "server_last_modified": last_modified,
+                **inside,
+            },
+        )
+    return dest
+
+
+# How far from a whole nanosecond a written time may be and still be read as
+# that nanosecond, as a fraction of a nanosecond (see time_ns_from_text).
+TIME_TOLERANCE_NS: float = 0.05
+
+
+def time_ns_from_text(times: pd.Series) -> np.ndarray:
+    """Turn times written as decimal seconds into whole nanoseconds, exactly.
+
+    "34200.004241176" is 34,200 seconds and 4,241,176 nanoseconds, which is
+    34,200,004,241,176 nanoseconds after midnight. The digits before and after
+    the point are read as two whole numbers, so nothing is rounded on the way:
+    the text is never turned into a decimal fraction. A time with fewer than
+    nine decimals ("34200.5") is padded with zeros on the right.
+
+    A few times in LOBSTER's files have more than nine decimals, for example
+    "36754.716797047004". Nasdaq's clock counts whole nanoseconds, so the
+    extra digits cannot be part of the time. They are the trace of how the
+    number was made: adding 36,754 seconds and 716,797,047 billionths of a
+    second as decimal fractions on a computer gives exactly that text, because
+    such a fraction holds only about 16 significant digits. At this time of
+    day the slip is about 0.01 nanosecond at most. Such a time is read as the
+    nearest whole nanosecond. A time further than TIME_TOLERANCE_NS from a
+    whole nanosecond is something else, and is refused.
+    """
+    parts = times.str.extract(r"^(\d+)(?:\.(\d+))?$")
+    unreadable = parts[0].isna()
+    if unreadable.any():
+        raise ValueError(
+            f"{int(unreadable.sum())} times are not written as seconds in decimal digits, "
+            f"for example {times[unreadable].iloc[0]!r}"
+        )
+    seconds = parts[0].astype("int64").to_numpy()
+    decimals = parts[1].fillna("")
+    # copy=True: pandas hands out read-only arrays, and a few entries are changed below.
+    nanoseconds = decimals.str.slice(0, 9).str.ljust(9, "0").astype("int64").to_numpy(copy=True)
+    for position in np.flatnonzero((decimals.str.len() > 9).to_numpy()):
+        beyond = decimals.iloc[position][9:]  # the digits after the ninth decimal
+        # `beyond` over `scale` is a fraction of one nanosecond, kept as two whole numbers.
+        part, scale = int(beyond), 10 ** len(beyond)
+        if min(part, scale - part) > TIME_TOLERANCE_NS * scale:
+            raise ValueError(f"the time {times.iloc[position]!r} is not a whole number of nanoseconds")
+        nanoseconds[position] += 2 * part >= scale  # round to the nearest nanosecond
+    result: np.ndarray = seconds * config.NS_PER_SECOND + nanoseconds
+    return result
+
+
+def count_long_times(times: pd.Series) -> int:
+    """How many times are written with more than nine decimals."""
+    return int((times.str.partition(".")[2].str.len() > 9).sum())
+
+
+def read_sample(path: Path, ticker: str) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, int]]:
+    """Read one stock's message table and order book table out of its zip file.
+
+    Every value comes back as a 64-bit whole number. The tables have the
+    column names used everywhere else in this project (see ofi.days). The
+    third item returned counts what had to be allowed for while reading.
+    """
+    levels = config.LOBSTER_LEVELS
+    with zipfile.ZipFile(path) as archive:
+        tables = _tables_inside(archive, ticker)
+        # No header row, and every field is kept as text for now. Read this
+        # way, nothing is guessed about a column and nothing is rounded.
+        with archive.open(tables["message"]) as source:
+            raw_messages = pd.read_csv(source, header=None, dtype=str)
+        with archive.open(tables["orderbook"]) as source:
+            raw_book = pd.read_csv(source, header=None, dtype="int64")
+
+    if raw_messages.shape[1] != len(COMMON_COLUMNS):
+        raise ValueError(f"{ticker}: the message table has {raw_messages.shape[1]} columns, not {len(COMMON_COLUMNS)}")
+    if raw_book.shape[1] != 4 * levels:
+        raise ValueError(f"{ticker}: the order book table has {raw_book.shape[1]} columns, not {4 * levels}")
+    if len(raw_messages) != len(raw_book):
+        raise ValueError(f"{ticker}: {len(raw_messages)} message lines but {len(raw_book)} order book lines")
+
+    columns: dict[str, np.ndarray] = {"time_ns": time_ns_from_text(raw_messages[0])}
+    for position, name in enumerate(COMMON_COLUMNS[1:], start=1):
+        columns[name] = raw_messages[position].astype("int64").to_numpy()
+    messages = pd.DataFrame(columns, columns=COMMON_COLUMNS)
+    book = raw_book.set_axis(book_columns(levels), axis=1)
+    notes = {"times_written_with_more_than_nine_decimals": count_long_times(raw_messages[0])}
+    return messages, book, notes
+
+
+def record_pages() -> dict[str, Any]:
+    """Save LOBSTER's two sample pages and report which sample files each one lists.
+
+    The first page is the one that lists the files used here. The second is
+    the address of the samples page on LOBSTER's present site. Both are kept
+    with their download time and fingerprint, so what they said that day can
+    be checked later.
+    """
+    pages = {}
+    for name, url in (
+        ("samples_page.html", config.LOBSTER_PAGE_URL),
+        ("present_site_page.html", config.LOBSTER_PRESENT_PAGE_URL),
+    ):
+        key = f"lobster/{name}"
+        content = fetch_small_file(url, config.LOBSTER_RAW_DIR / "pages" / name, config.MANIFEST_PATH, key)
+        pages[name] = {
+            **read_manifest(config.MANIFEST_PATH)["files"][key],
+            "sample_files_listed": listed_samples(content.decode("utf-8", errors="replace")),
+        }
+    return pages
+
+
+def run() -> dict[str, Any]:
+    """Fetch, read and save the five stocks' tables, and write a summary of the files."""
+    pages = record_pages()
+    day = config.LOBSTER_DATE.isoformat()
+    listed = pages["samples_page.html"]["sample_files_listed"]
+    missing = [sample_filename(t) for t in config.TICKERS if sample_filename(t) not in {s["file"] for s in listed}]
+    if missing:
+        raise RuntimeError(f"{config.LOBSTER_PAGE_URL} does not list {missing}")
+    deepest = deepest_level_for_all(listed, config.TICKERS, day)
+    if deepest != config.LOBSTER_LEVELS:
+        raise RuntimeError(
+            f"the deepest level the page offers for all of {config.TICKERS} is {deepest}, "
+            f"but the settings ask for {config.LOBSTER_LEVELS}"
+        )
+
+    stocks = {}
+    for ticker in config.TICKERS:
+        path = fetch_sample(ticker)
+        messages, book, notes = read_sample(path, ticker)
+        save_tables(messages, book, config.LOBSTER_DAY, ticker)
+        time_ns = messages["time_ns"].to_numpy()
+        stocks[ticker] = {
+            "file": read_manifest(config.MANIFEST_PATH)["files"][manifest_key(ticker)],
+            "rows": len(messages),
+            "first_time_ns": int(time_ns[0]),
+            "last_time_ns": int(time_ns[-1]),
+            "events_by_type": events_by_type(messages),
+            **notes,
+        }
+        print(f"{ticker}: {len(messages):,} rows read from {path.name}")
+
+    summary = {
+        "day": config.LOBSTER_DAY,
+        "levels": config.LOBSTER_LEVELS,
+        "deepest_level_listed_for_all_five": deepest,
+        "pages": pages,
+        "stocks": stocks,
+    }
+    write_json(config.RESULTS_DIR / "lobster_files.json", summary)
+    return summary
+
+
+if __name__ == "__main__":
+    run()
