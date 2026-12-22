@@ -5,8 +5,10 @@ from __future__ import annotations
 import gzip
 import hashlib
 import http.client
+import os
 import threading
 import time
+import urllib.request
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -23,14 +25,22 @@ from ofi.download import (
     fetch_small_file,
     file_digests,
     http_chunks,
+    modified_at_utc,
     only_one_download,
     part_ranges,
     read_manifest,
     record_in_manifest,
+    remote_file_info,
 )
 
 PAYLOAD = bytes(range(256)) * 40  # 10,240 bytes of known content
 GZIP_FILE = gzip.compress(PAYLOAD * 5, mtime=0)  # a small, sound gzip file
+# 64,000 bytes with no pattern in them, which gzip cannot shorten: packed, they
+# are still about 64,000 bytes long.
+NOISE = b"".join(hashlib.sha256(number.to_bytes(2, "big")).digest() for number in range(2_000))
+# 2020-01-02 03:04:05 UTC as seconds since the start of 1970:
+# 18,263 days x 86,400 + 3 x 3,600 + 4 x 60 + 5.
+FINISHED_AT = 1_577_934_245
 
 
 def serve_payload(url: str, first_byte: int, end_byte: int) -> Iterator[bytes]:
@@ -39,6 +49,18 @@ def serve_payload(url: str, first_byte: int, end_byte: int) -> Iterator[bytes]:
 
 
 def test_file_digests_match_hashlib(tmp_path: Path) -> None:
+    path = tmp_path / "blob.bin"
+    path.write_bytes(PAYLOAD)
+    assert file_digests(path) == {
+        "md5": hashlib.md5(PAYLOAD).hexdigest(),
+        "sha256": hashlib.sha256(PAYLOAD).hexdigest(),
+    }
+
+
+def test_file_digests_cover_a_file_read_in_many_pieces(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # The real file is read a mebibyte at a time. Here the pieces are 1,000
+    # bytes, so the 10,240-byte file takes eleven reads, the last one of 240.
+    monkeypatch.setattr(downloader, "CHUNK_BYTES", 1_000)
     path = tmp_path / "blob.bin"
     path.write_bytes(PAYLOAD)
     assert file_digests(path) == {
@@ -289,7 +311,59 @@ class FakeRangeResponse:
         return chunk
 
 
+class FakeHeadResponse:
+    """Stands in for the reply to a request for a file's headers only."""
+
+    def __init__(self, headers: dict[str, str]) -> None:
+        self.headers = headers
+
+    def __enter__(self) -> FakeHeadResponse:
+        return self
+
+    def __exit__(self, *details: object) -> None:
+        return None
+
+
+def test_remote_file_info_reads_the_size_and_the_date_from_the_headers(monkeypatch: pytest.MonkeyPatch) -> None:
+    methods: list[str] = []
+    headers = {"Content-Length": "5510131732", "Last-Modified": "Thu, 28 Mar 2019 18:26:55 GMT"}
+
+    def fake_open(url: str, method: str = "GET") -> FakeHeadResponse:
+        methods.append(method)
+        return FakeHeadResponse(headers)
+
+    monkeypatch.setattr(downloader, "_open", fake_open)
+    assert remote_file_info("https://example.invalid/file") == (5_510_131_732, "Thu, 28 Mar 2019 18:26:55 GMT")
+    assert methods == ["HEAD"]  # only the headers are asked for, not the file itself
+    del headers["Last-Modified"]  # a server that gives no date
+    assert remote_file_info("https://example.invalid/file") == (5_510_131_732, "")
+
+
+def test_open_asks_for_exactly_the_bytes_wanted(monkeypatch: pytest.MonkeyPatch) -> None:
+    requests_made: list[urllib.request.Request] = []
+
+    def fake_urlopen(request: urllib.request.Request, context: object, timeout: float) -> str:
+        requests_made.append(request)
+        return "the reply"
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    assert downloader._open("https://example.invalid/file", byte_range=(100, 300)) == "the reply"
+    assert downloader._open("https://example.invalid/file", method="HEAD") == "the reply"
+
+    ranged, head = requests_made
+    assert ranged.full_url == "https://example.invalid/file"
+    assert ranged.get_method() == "GET"
+    # The header names the first and the LAST byte wanted: the 200 bytes [100, 300) are 100-299.
+    assert ranged.get_header("Range") == "bytes=100-299"
+    assert ranged.get_header("User-agent") == "order-flow-imbalance-research"
+    assert head.get_method() == "HEAD"
+    assert head.get_header("Range") is None  # no range: the question is about the whole file
+
+
 def test_http_chunks_accepts_only_the_bytes_it_asked_for(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Read 64 bytes at a time, so that the 200-byte reply arrives in four pieces.
+    monkeypatch.setattr(downloader, "CHUNK_BYTES", 64)
+
     def reply_with(status: int, content_range: str) -> None:
         monkeypatch.setattr(
             downloader,
@@ -298,7 +372,9 @@ def test_http_chunks_accepts_only_the_bytes_it_asked_for(monkeypatch: pytest.Mon
         )
 
     reply_with(206, "bytes 100-299/10240")  # the header names the first and the LAST byte
-    assert b"".join(http_chunks("https://example.invalid/file", 100, 300)) == PAYLOAD[100:300]
+    pieces = list(http_chunks("https://example.invalid/file", 100, 300))
+    assert [len(piece) for piece in pieces] == [64, 64, 64, 8]
+    assert b"".join(pieces) == PAYLOAD[100:300]
 
     reply_with(206, "bytes 0-199/10240")  # some other part of the file
     with pytest.raises(RuntimeError, match="asked for bytes 100-299"):
@@ -344,7 +420,36 @@ def test_check_gzip_accepts_a_sound_file_and_refuses_damaged_ones(tmp_path: Path
         assert path.exists(), what  # the file is left for the user to look at or delete
 
 
+def test_check_gzip_reads_a_long_file_to_its_very_end(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Unpack 16 x 256 = 4,096 bytes at a time, so that the 64,000 bytes take
+    # sixteen reads. A fault near the end is found only by reading that far.
+    monkeypatch.setattr(downloader, "CHUNK_BYTES", 256)
+    sound = gzip.compress(NOISE, mtime=0)
+    assert len(sound) > 60_000  # the data did not shrink: the faults below lie far beyond the first read
+    path = tmp_path / "file.gz"
+    path.write_bytes(sound)
+    check_gzip(path)  # no error
+
+    faults = {
+        "one byte of the data changed, 2,000 bytes before the end": len(sound) - 2_000,
+        "the last byte of the file changed (part of the recorded length)": len(sound) - 1,
+    }
+    for what, position in faults.items():
+        path.write_bytes(sound[:position] + bytes([sound[position] ^ 0xFF]) + sound[position + 1 :])
+        with pytest.raises(RuntimeError, match="not a sound gzip file"):
+            check_gzip(path)
+        assert path.stat().st_size == len(sound), what
+
+
 # --- The manifest: what was downloaded, from where, when, and its fingerprint ---
+
+
+def test_modified_at_utc_is_the_moment_the_file_was_last_written(tmp_path: Path) -> None:
+    path = tmp_path / "file.bin"
+    path.write_bytes(b"contents")
+    os.utime(path, (FINISHED_AT, FINISHED_AT))  # set the file's "last read" and "last written" times
+    assert modified_at_utc(path) == "2020-01-02T03:04:05+00:00"
+
 
 
 def test_record_in_manifest_keeps_the_other_entries(tmp_path: Path) -> None:
@@ -438,6 +543,7 @@ def fake_nasdaq(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, in
         calls["downloads"] += 1
         assert dest.with_name(dest.name + ".lock").exists()  # downloads run under the lock
         dest.write_bytes(GZIP_FILE)
+        os.utime(dest, (FINISHED_AT, FINISHED_AT))  # as if the download had finished at that moment
 
     monkeypatch.setattr(config, "RAW_DIR", tmp_path / "raw")
     monkeypatch.setattr(config, "MANIFEST_PATH", tmp_path / "manifest.json")
@@ -454,7 +560,9 @@ def test_fetch_itch_file_downloads_and_records_the_first_time(fake_nasdaq: dict[
     assert fake_nasdaq == {"size_requests": 1, "downloads": 1}
     entry = read_manifest(config.MANIFEST_PATH)["files"][config.ITCH_FILENAME]
     assert entry["source_url"] == config.ITCH_URL
+    assert entry["source_folder"] == config.ITCH_FOLDER_URL
     assert entry["trade_date"] == config.TRADE_DATE.isoformat()
+    assert entry["downloaded_at_utc"] == "2020-01-02T03:04:05+00:00"  # when the file was written, not "now"
     assert entry["bytes"] == len(GZIP_FILE)
     assert entry["md5"] == hashlib.md5(GZIP_FILE).hexdigest()
     assert entry["sha256"] == hashlib.sha256(GZIP_FILE).hexdigest()

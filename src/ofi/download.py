@@ -217,8 +217,10 @@ def only_one_download(dest: Path) -> Iterator[None]:
 def check_gzip(path: Path) -> None:
     """Read a gzip file to its end, which tests it against the checksum it carries.
 
-    The last eight bytes of a gzip file hold a checksum (CRC-32) and the length
-    of the unpacked contents. Python's gzip module compares both when it
+    The last eight bytes of a gzip file hold a checksum (CRC-32) of the
+    unpacked contents and their length. The length field is only four bytes
+    wide, so for contents of 4 GiB or more (as here) it holds the remainder
+    after dividing by 2**32. Python's gzip module compares both when it
     reaches the end, and raises an error if the file is damaged or cut short.
     Nothing is written: the unpacked bytes are discarded as they are read.
     """
