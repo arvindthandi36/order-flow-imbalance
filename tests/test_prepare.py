@@ -124,11 +124,35 @@ def test_pipeline_stops_if_the_day_is_cut_short(tiny_project: Path, monkeypatch:
         prepare.run(workers=1)
 
 
+def must_not_be_called() -> Path:
+    raise AssertionError("the raw file should not be needed again")
+
+
 def test_finished_stages_are_not_repeated(tiny_project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     first = prepare.run(workers=1)
-
-    def must_not_be_called() -> Path:
-        raise AssertionError("the raw file should not be needed again")
-
     monkeypatch.setattr(prepare, "fetch_itch_file", must_not_be_called)
     assert prepare.run(workers=1) == first
+
+
+def test_a_changed_setting_redoes_the_stage_that_depends_on_it(
+    tiny_project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    prepare.run(workers=1)
+    _, book_path, _ = prepare.table_paths("TEST")
+    assert len(pd.read_parquet(book_path).columns) == 8  # 2 levels x 4 columns
+
+    # More book levels: the tables must be rebuilt, but the split is still valid.
+    monkeypatch.setattr(config, "BOOK_LEVELS", 3)
+    monkeypatch.setattr(prepare, "fetch_itch_file", must_not_be_called)
+    summary = prepare.run(workers=1)
+    assert len(pd.read_parquet(book_path).columns) == 12  # 3 levels x 4 columns
+    assert summary["book_levels"] == 3
+    assert summary["stocks"]["TEST"]["settings"] == {"file": config.ITCH_FILENAME, "tickers": ["TEST"], "book_levels": 3}
+
+
+def test_a_changed_ticker_list_redoes_the_split(tiny_project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    prepare.run(workers=1)
+    monkeypatch.setattr(config, "TICKERS", ("TEST", "OTHR"))
+    summary = prepare.run(workers=1)  # reads the raw file again: OTHR now has its own file
+    assert summary["file"]["kept_messages"] == {"market": 3, "TEST": 14, "OTHR": 3}
+    assert (tiny_project / "interim" / "OTHR.itch").exists()

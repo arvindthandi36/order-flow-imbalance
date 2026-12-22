@@ -68,12 +68,24 @@ def results_path() -> Path:
     return config.RESULTS_DIR / "order_books.json"
 
 
+def split_settings() -> dict[str, Any]:
+    """The settings the split stage depends on."""
+    return {"file": config.ITCH_FILENAME, "tickers": list(config.TICKERS)}
+
+
+def build_settings() -> dict[str, Any]:
+    """The settings the build stage depends on."""
+    return {**split_settings(), "book_levels": config.BOOK_LEVELS}
+
+
 def split_stage(force: bool = False) -> dict[str, Any]:
     """Stream the day's file once and keep only the five stocks' messages."""
     outputs = [stock_file(name) for name in (itch.MARKET, *config.TICKERS)]
     if not force and split_report_path().exists() and all(path.exists() for path in outputs):
         cached: dict[str, Any] = json.loads(split_report_path().read_text())
-        return cached
+        # Reuse the earlier result only if it was made with today's settings.
+        if cached.get("settings") == split_settings():
+            return cached
     raw_path = fetch_itch_file()
     started = time.perf_counter()
     # gzip.open unpacks the file as it is read. The uncompressed bytes exist
@@ -81,6 +93,7 @@ def split_stage(force: bool = False) -> dict[str, Any]:
     # checksum that every gzip file carries of its own contents.
     with gzip.open(raw_path, "rb") as source:
         report = dataclasses.asdict(itch.split_by_stock(source, config.INTERIM_DIR, config.TICKERS))
+    report["settings"] = split_settings()
     split_report_path().write_text(json.dumps(report, indent=2) + "\n")
     print(f"split {report['total_messages']:,} messages in {time.perf_counter() - started:.0f} s")
     return report
@@ -102,10 +115,12 @@ def build_stage(ticker: str, force: bool = False) -> dict[str, Any]:
     message_path, book_path, report_path = table_paths(ticker)
     if not force and all(path.exists() for path in (message_path, book_path, report_path)):
         cached: dict[str, Any] = json.loads(report_path.read_text())
-        return cached
+        if cached.get("settings") == build_settings():
+            return cached
     builder = build_from_file(stock_file(ticker), ticker, config.BOOK_LEVELS)
     messages, book = builder.tables()
     report = builder.report()
+    report["settings"] = build_settings()
     report["events_by_type"] = events_by_type(messages)
     report["crosses"] = crosses_with_quotes(report["crosses"], messages, book)
     report["checks"] = check_tables(
