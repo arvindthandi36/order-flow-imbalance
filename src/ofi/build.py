@@ -130,8 +130,9 @@ class BookBuilder:
                 self._record(time_ns, EXECUTION, reference, shares, price, side)
 
             elif kind == itch.ORDER_EXECUTED_WITH_PRICE:
-                # The order traded at a price other than the one it was displayed
-                # at. The book loses the shares at the order's own price level.
+                # This message states the trade price itself, which can differ
+                # from the price the order was displayed at. Whatever the trade
+                # price, the book loses the shares at the order's own price level.
                 reference, shares, _match, printable, execution_price = fields[4:9]
                 side, price = book.reduce(reference, shares)
                 self._record(time_ns, EXECUTION, reference, shares, price, side)
