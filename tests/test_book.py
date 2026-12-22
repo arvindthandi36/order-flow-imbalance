@@ -114,3 +114,14 @@ def test_messages_that_do_not_fit_are_refused_and_leave_the_book_unchanged() -> 
         book.reduce(1, 0)
     assert book.orders == {1: [BUY, 100_000, 300]}
     assert book.depth == {BUY: {100_000: 300}, SELL: {}}
+
+
+def test_check_new_accepts_a_fresh_order_and_rejects_the_rest() -> None:
+    book = OrderBook()
+    book.add(1, BUY, 100_000, 100)
+    book.check_new(2, 50)  # a reference not in use and a positive size: no error
+    with pytest.raises(DuplicateOrder):
+        book.check_new(1, 50)
+    with pytest.raises(BadShares):
+        book.check_new(2, 0)
+    assert book.orders == {1: [BUY, 100_000, 100]}  # checking never changes the book

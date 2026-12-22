@@ -63,7 +63,11 @@ class BookBuilder:
         self.symbol_field = ticker.encode("ascii").ljust(8)  # as it appears in a message
         self.levels = levels
         self.book = OrderBook()
-        self.message_rows = array("q")  # flat list of 64-bit integers, one per column per event
+        # Rows are kept as flat lists of signed 64-bit integers ("q"), which is
+        # compact and fast. Every ITCH field fits: prices and share counts are
+        # 4-byte numbers, and Nasdaq's order reference numbers, though sent as
+        # 8-byte fields, are far below the limit of 2**63.
+        self.message_rows = array("q")  # one value per column per event
         self.book_rows = array("q")  # flat list of 64-bit integers, 4 * levels per event
         self.message_index = -1
         self.itch_type = 0
@@ -104,6 +108,9 @@ class BookBuilder:
                 # size and price, on the same side. That is two elementary changes,
                 # so it is recorded as two events: a deletion, then a new order.
                 old_reference, new_reference, shares, price = fields[4:8]
+                # Check the second step before taking the first, so that a
+                # replace that does not fit the book changes nothing at all.
+                book.check_new(new_reference, shares)
                 side, old_price, old_shares = book.delete(old_reference)
                 self._record(time_ns, DELETE, old_reference, old_shares, old_price, side)
                 book.add(new_reference, side, price, shares)

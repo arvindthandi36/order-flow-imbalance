@@ -86,6 +86,9 @@ def split_stage(force: bool = False) -> dict[str, Any]:
         # Reuse the earlier result only if it was made with today's settings.
         if cached.get("settings") == split_settings():
             return cached
+    # The report is written last and removed first, so that a run that is
+    # interrupted part-way is never mistaken for a finished one.
+    split_report_path().unlink(missing_ok=True)
     raw_path = fetch_itch_file()
     started = time.perf_counter()
     # gzip.open unpacks the file as it is read. The uncompressed bytes exist
@@ -117,6 +120,7 @@ def build_stage(ticker: str, force: bool = False) -> dict[str, Any]:
         cached: dict[str, Any] = json.loads(report_path.read_text())
         if cached.get("settings") == build_settings():
             return cached
+    report_path.unlink(missing_ok=True)  # as in the split stage: removed first, written last
     builder = build_from_file(stock_file(ticker), ticker, config.BOOK_LEVELS)
     messages, book = builder.tables()
     report = builder.report()

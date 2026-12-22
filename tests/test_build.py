@@ -174,6 +174,23 @@ def test_messages_that_do_not_fit_are_counted_and_skipped() -> None:
     assert book_table.to_numpy().tolist() == [[NO_ASK, 0, P1000, 100, NO_ASK, 0, NO_BID, 0]]
 
 
+def test_a_replace_that_does_not_fit_changes_nothing() -> None:
+    builder = build(
+        [
+            make.add(t(1), 1, b"B", 100, P1000),
+            make.add(t(2), 2, b"B", 50, P1001),
+            make.replace(t(3), 1, 2, 70, P1002),  # the new reference, 2, is already in use
+            make.replace(t(4), 1, 3, 0, P1002),  # a new order of 0 shares
+        ]
+    )
+    message_table, book_table = builder.tables()
+    assert builder.report()["messages_that_did_not_fit_the_book"] == {"BadShares": 1, "DuplicateOrder": 1}
+    # Order 1 was NOT removed: neither half of either replace was applied.
+    assert builder.book.orders == {1: [+1, P1000, 100], 2: [+1, P1001, 50]}
+    assert len(message_table) == len(book_table) == 2
+    assert book_table.to_numpy().tolist()[-1] == [NO_ASK, 0, P1001, 50, NO_ASK, 0, P1000, 100]
+
+
 def test_cross_and_trading_action_are_recorded_without_touching_the_book() -> None:
     builder = build(
         [

@@ -52,12 +52,16 @@ class OrderBook:
         # The best bid is the LAST bid price; the best ask is the FIRST ask price.
         self.prices: dict[int, list[int]] = {BUY: [], SELL: []}
 
-    def add(self, reference: int, side: int, price: int, shares: int) -> None:
-        """A new order joins the book."""
+    def check_new(self, reference: int, shares: int) -> None:
+        """Raise an error unless a new order with this reference and size could join."""
         if reference in self.orders:
             raise DuplicateOrder(f"order {reference} is already in the book")
         if shares <= 0:
             raise BadShares(f"order {reference} has {shares} shares")
+
+    def add(self, reference: int, side: int, price: int, shares: int) -> None:
+        """A new order joins the book."""
+        self.check_new(reference, shares)
         self.orders[reference] = [side, price, shares]
         level = self.depth[side]
         if price in level:
