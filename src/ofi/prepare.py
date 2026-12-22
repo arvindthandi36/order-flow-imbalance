@@ -256,6 +256,8 @@ def run(force: bool = False, workers: int | None = None) -> dict[str, Any]:
 
     # Is the day complete? Nasdaq's last message of every day is the System
     # Event "C" (end of messages). A file cut short would not reach it.
+    # (The zero-length record that can close a file is no help here: the day
+    # file ends without one, as `ended_with_marker` in the summary shows.)
     events = system_events()
     if not events or events[-1]["code"] != "C":
         raise ValueError("the file does not end with the 'end of messages' System Event: it is incomplete")

@@ -117,7 +117,12 @@ SYMBOL_OFFSET = 11  # in a Stock Directory message the 8-byte ticker follows the
 # In an Add Order message the ticker comes after the header (11 bytes), the
 # order reference (8), the buy/sell letter (1) and the number of shares (4).
 ADD_SYMBOL_OFFSET = 24
-END_OF_SESSION = b"\x00\x00"  # a record of length zero: Nasdaq's "the file is complete" marker
+# A record of length zero. A file may end with one to say that the session is
+# over, and reading stops there. The day file studied here ends without one
+# (`ended_with_marker` is false in results/order_books.json), so a missing
+# marker does not mean a file was cut short. Whether the day is complete is
+# judged from its last System Event message instead (see ofi.prepare).
+END_OF_SESSION = b"\x00\x00"
 MARKET = "market"  # name used for messages that belong to no single stock (stock locate 0)
 
 
@@ -166,7 +171,9 @@ class SplitReport:
     locate_codes: dict[str, int]  # ticker -> that day's stock locate code
     kept_messages: dict[str, int]  # ticker (or "market") -> messages written to its file
     add_orders_by_symbol: dict[str, int]  # ticker -> Add Order messages that carry its name
-    ended_with_marker: bool  # True if the stream closed with the end-of-session record
+    # True if the stream closed with the end-of-session record. False does not
+    # mean the file was cut short: see END_OF_SESSION above.
+    ended_with_marker: bool
 
 
 def split_by_stock(
