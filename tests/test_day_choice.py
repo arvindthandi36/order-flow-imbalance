@@ -163,6 +163,44 @@ def test_screen_day_fails_on_a_fed_meeting_or_nearby_earnings() -> None:
     assert result["passes"] is False
 
 
+def test_screen_day_fails_on_a_fed_meeting_alone() -> None:
+    # No earnings anywhere near. The January 2019 meeting ran over Tuesday 29
+    # and Wednesday 30, and both days fail.
+    first_day = screen_day(date(2019, 1, 29), MEETINGS, {})
+    assert first_day["midweek"] is True
+    assert first_day["fed_meetings_that_day"] == ["January 29-30 Meeting - 2019"]
+    assert first_day["passes"] is False
+    assert screen_day(date(2019, 1, 30), MEETINGS, {})["passes"] is False
+    # Thursday 31, the day after the meeting ended, is not a meeting day.
+    day_after = screen_day(date(2019, 1, 31), MEETINGS, {})
+    assert day_after["fed_meetings_that_day"] == []
+    assert day_after["passes"] is True
+    # A meeting that runs from one month into the next: Tuesday 30 April and Wednesday 1 May.
+    assert screen_day(date(2019, 4, 30), MEETINGS, {})["passes"] is False
+    assert screen_day(date(2019, 5, 1), MEETINGS, {})["passes"] is False
+    assert screen_day(date(2019, 5, 2), MEETINGS, {})["passes"] is True
+
+
+def test_screen_day_fails_on_nearby_earnings_alone() -> None:
+    wednesday = date(2019, 3, 27)  # no Fed meeting on or near this day
+
+    def passes(filed: date) -> bool:
+        result = screen_day(wednesday, MEETINGS, {"INTC": [filed]})
+        assert result["fed_meetings_that_day"] == []
+        return bool(result["passes"])
+
+    assert passes(date(2019, 3, 26)) is False  # results filed the day before
+    assert passes(date(2019, 3, 27)) is False  # the same day
+    assert passes(date(2019, 3, 28)) is False  # the day after
+    assert passes(date(2019, 3, 25)) is True  # Monday: two business days before
+    assert passes(date(2019, 3, 29)) is True  # Friday: two business days after
+    # Business days, not calendar days: for a Tuesday, the Friday before is two
+    # business days away (passes) and the Monday before is one (fails).
+    tuesday = date(2019, 3, 26)
+    assert screen_day(tuesday, MEETINGS, {"INTC": [date(2019, 3, 22)]})["passes"] is True
+    assert screen_day(tuesday, MEETINGS, {"INTC": [date(2019, 3, 25)]})["passes"] is False
+
+
 def test_screen_day_fails_on_a_monday_or_friday() -> None:
     assert screen_day(date(2019, 8, 30), [], {})["passes"] is False  # a Friday
     assert screen_day(date(2019, 12, 30), [], {})["passes"] is False  # a Monday
@@ -181,7 +219,12 @@ def fake_sources(name: str, url: str) -> bytes:
             {
                 "tickers": ["AAPL"],
                 "filings": {
-                    "recent": {"form": ["8-K"], "filingDate": ["2021-07-27"], "items": ["2.02,9.01"]},
+                    "recent": {
+                        "form": ["8-K", "8-K"],
+                        # The first is inside the dates screened; the second is too late to matter.
+                        "filingDate": ["2020-04-30", "2021-07-27"],
+                        "items": ["2.02,9.01", "2.02,9.01"],
+                    },
                     "files": [
                         {"name": older_file, "filingFrom": "2015-01-01", "filingTo": "2019-12-31"},
                         {"name": "too-old.json", "filingFrom": "2000-01-01", "filingTo": "2014-12-31"},
@@ -225,8 +268,11 @@ def test_run_screens_every_dated_day_file(screen_offline: Path) -> None:
         "January 26-27 - 2021",
         "July 27-28* - 2021",
     ]
-    # Earnings filings from the recent block and from the older file that overlaps the days screened.
-    assert result["earnings_filings"] == {"AAPL": ["2019-01-29"]}
+    # Earnings filings come from the older file that overlaps the days screened
+    # (2019-01-29) and from the recent block (2020-04-30). The window runs from a
+    # week before the first day to a week after the last, 2019-01-23 to
+    # 2021-07-20, so the filing of 2021-07-27 is left out.
+    assert result["earnings_filings"] == {"AAPL": ["2019-01-29", "2020-04-30"]}
     assert json.loads((screen_offline / "day_choice.json").read_text()) == result
 
 
@@ -235,6 +281,32 @@ def test_run_refuses_a_configured_day_that_fails_the_screen(
 ) -> None:
     monkeypatch.setattr(config, "TRADE_DATE", date(2019, 1, 30))
     with pytest.raises(ValueError, match="does not pass the screen"):
+        day_choice.run()
+
+
+def test_run_refuses_a_configured_file_that_nasdaq_does_not_list_for_the_day(
+    screen_offline: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The day passes the screen, but the file name in the settings is not the
+    # one in Nasdaq's folder for that day (here: day and month the wrong way round).
+    monkeypatch.setattr(config, "ITCH_FILENAME", "27032019.NASDAQ_ITCH50.gz")
+    with pytest.raises(ValueError, match="is not what Nasdaq's folder lists for 2019-03-27"):
+        day_choice.run()
+    assert not (screen_offline / "day_choice.json").exists()  # nothing was written
+
+
+def test_a_year_with_no_meetings_found_stops_the_screen(
+    screen_offline: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The page for 2019 comes back without a single meeting heading (a changed
+    # layout, say). Carrying on would let every 2019 meeting day pass.
+    def no_headings(name: str, url: str) -> bytes:
+        if name == "fed_meetings_2019.html":
+            return b"<html><body><p>Page not found</p></body></html>"
+        return fake_sources(name, url)
+
+    monkeypatch.setattr(day_choice, "fetch", no_headings)
+    with pytest.raises(ValueError, match="no FOMC meetings found for 2019"):
         day_choice.run()
 
 

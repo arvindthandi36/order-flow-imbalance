@@ -9,7 +9,10 @@ from pathlib import Path
 TICKERS: tuple[str, ...] = ("AAPL", "AMZN", "GOOG", "INTC", "MSFT")
 
 # The trading day studied and the Nasdaq TotalView-ITCH sample file that holds it.
-# Nasdaq names its daily sample files MMDDYYYY.NASDAQ_ITCH50.gz.
+# This day's file is named MMDDYYYY.NASDAQ_ITCH50.gz. Nasdaq has named other
+# sample days differently (results/day_choice.json lists every file), so the
+# name is not taken on trust: ofi.day_choice stops if the name built below is
+# not the file that Nasdaq's folder lists for this date.
 TRADE_DATE: date = date(2019, 3, 27)
 ITCH_FOLDER_URL: str = "https://emi.nasdaq.com/ITCH/Nasdaq%20ITCH/"
 ITCH_FILENAME: str = TRADE_DATE.strftime("%m%d%Y") + ".NASDAQ_ITCH50.gz"

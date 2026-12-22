@@ -277,6 +277,14 @@ def run() -> dict[str, Any]:
     }
     if config.TRADE_DATE.isoformat() not in result["days_that_pass"]:
         raise ValueError(f"the configured day {config.TRADE_DATE} does not pass the screen")
+    # The download uses the file name written in ofi/config.py. It must be the
+    # file that Nasdaq's folder lists for the chosen day.
+    listed = [entry["file"] for entry in files if entry["date"] == config.TRADE_DATE]
+    if config.ITCH_FILENAME not in listed:
+        raise ValueError(
+            f"the configured file {config.ITCH_FILENAME} is not what Nasdaq's folder lists "
+            f"for {config.TRADE_DATE}: {listed}"
+        )
     write_json(config.RESULTS_DIR / "day_choice.json", result)
     return result
 
