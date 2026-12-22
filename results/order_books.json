@@ -114,6 +114,10 @@
       "time_ns": 72300000033611
     }
   ],
+  "regular_hours": {
+    "open_s": 34200,
+    "close_s": 57600
+  },
   "book_levels": 10,
   "stocks": {
     "AAPL": {
@@ -166,17 +170,6 @@
           "best_ask": 1885200
         }
       ],
-      "settings": {
-        "file": "03272019.NASDAQ_ITCH50.gz",
-        "tickers": [
-          "AAPL",
-          "AMZN",
-          "GOOG",
-          "INTC",
-          "MSFT"
-        ],
-        "book_levels": 10
-      },
       "events_by_type": {
         "new_order": 1063055,
         "partial_cancel": 2820,
@@ -189,6 +182,8 @@
       "checks": {
         "events": 2146795,
         "events_regular_hours": 2097418,
+        "states": 2010139,
+        "states_regular_hours": 1960771,
         "times_out_of_order": 0,
         "executions_regular_hours": 54057,
         "executions_at_best_regular_hours": 54057,
@@ -203,13 +198,16 @@
         "rows_crossed_outside_regular_hours": 0,
         "rows_locked_outside_regular_hours": 0,
         "ns_crossed_or_locked_regular_hours": 0,
-        "rows_one_sided_regular_hours": 0,
+        "states_without_bid_regular_hours": 0,
+        "states_without_ask_regular_hours": 0,
         "rows_with_levels_out_of_order": 0,
         "rows_with_bad_sizes": 0,
-        "rows_regular_hours_without_level_5": 0,
-        "rows_regular_hours_without_level_10": 0,
-        "share_conservation_gap_bid": 0,
-        "share_conservation_gap_ask": 0
+        "states_regular_hours_without_level_5": 0,
+        "states_regular_hours_without_level_10": 0,
+        "rows_differing_from_replayed_messages": 0,
+        "removals_exceeding_shares_at_price": 0,
+        "shares_left_gap_bid": 0,
+        "shares_left_gap_ask": 0
       }
     },
     "AMZN": {
@@ -262,17 +260,6 @@
           "best_ask": 17660000
         }
       ],
-      "settings": {
-        "file": "03272019.NASDAQ_ITCH50.gz",
-        "tickers": [
-          "AAPL",
-          "AMZN",
-          "GOOG",
-          "INTC",
-          "MSFT"
-        ],
-        "book_levels": 10
-      },
       "events_by_type": {
         "new_order": 679930,
         "partial_cancel": 81,
@@ -285,6 +272,8 @@
       "checks": {
         "events": 1376752,
         "events_regular_hours": 1328219,
+        "states": 1279122,
+        "states_regular_hours": 1230596,
         "times_out_of_order": 0,
         "executions_regular_hours": 22712,
         "executions_at_best_regular_hours": 22712,
@@ -299,13 +288,16 @@
         "rows_crossed_outside_regular_hours": 0,
         "rows_locked_outside_regular_hours": 0,
         "ns_crossed_or_locked_regular_hours": 0,
-        "rows_one_sided_regular_hours": 0,
+        "states_without_bid_regular_hours": 0,
+        "states_without_ask_regular_hours": 0,
         "rows_with_levels_out_of_order": 0,
         "rows_with_bad_sizes": 0,
-        "rows_regular_hours_without_level_5": 0,
-        "rows_regular_hours_without_level_10": 0,
-        "share_conservation_gap_bid": 0,
-        "share_conservation_gap_ask": 0
+        "states_regular_hours_without_level_5": 0,
+        "states_regular_hours_without_level_10": 0,
+        "rows_differing_from_replayed_messages": 0,
+        "removals_exceeding_shares_at_price": 0,
+        "shares_left_gap_bid": 0,
+        "shares_left_gap_ask": 0
       }
     },
     "GOOG": {
@@ -358,17 +350,6 @@
           "best_ask": 11730200
         }
       ],
-      "settings": {
-        "file": "03272019.NASDAQ_ITCH50.gz",
-        "tickers": [
-          "AAPL",
-          "AMZN",
-          "GOOG",
-          "INTC",
-          "MSFT"
-        ],
-        "book_levels": 10
-      },
       "events_by_type": {
         "new_order": 776724,
         "partial_cancel": 11,
@@ -381,6 +362,8 @@
       "checks": {
         "events": 1560522,
         "events_regular_hours": 1546323,
+        "states": 1442589,
+        "states_regular_hours": 1428838,
         "times_out_of_order": 0,
         "executions_regular_hours": 9327,
         "executions_at_best_regular_hours": 9327,
@@ -395,13 +378,16 @@
         "rows_crossed_outside_regular_hours": 0,
         "rows_locked_outside_regular_hours": 0,
         "ns_crossed_or_locked_regular_hours": 0,
-        "rows_one_sided_regular_hours": 0,
+        "states_without_bid_regular_hours": 0,
+        "states_without_ask_regular_hours": 0,
         "rows_with_levels_out_of_order": 0,
         "rows_with_bad_sizes": 0,
-        "rows_regular_hours_without_level_5": 0,
-        "rows_regular_hours_without_level_10": 0,
-        "share_conservation_gap_bid": 0,
-        "share_conservation_gap_ask": 0
+        "states_regular_hours_without_level_5": 0,
+        "states_regular_hours_without_level_10": 0,
+        "rows_differing_from_replayed_messages": 0,
+        "removals_exceeding_shares_at_price": 0,
+        "shares_left_gap_bid": 0,
+        "shares_left_gap_ask": 0
       }
     },
     "INTC": {
@@ -454,17 +440,6 @@
           "best_ask": 531700
         }
       ],
-      "settings": {
-        "file": "03272019.NASDAQ_ITCH50.gz",
-        "tickers": [
-          "AAPL",
-          "AMZN",
-          "GOOG",
-          "INTC",
-          "MSFT"
-        ],
-        "book_levels": 10
-      },
       "events_by_type": {
         "new_order": 749029,
         "partial_cancel": 3533,
@@ -477,6 +452,8 @@
       "checks": {
         "events": 1508274,
         "events_regular_hours": 1496352,
+        "states": 1418635,
+        "states_regular_hours": 1406729,
         "times_out_of_order": 0,
         "executions_regular_hours": 25624,
         "executions_at_best_regular_hours": 25624,
@@ -491,13 +468,16 @@
         "rows_crossed_outside_regular_hours": 0,
         "rows_locked_outside_regular_hours": 0,
         "ns_crossed_or_locked_regular_hours": 0,
-        "rows_one_sided_regular_hours": 0,
+        "states_without_bid_regular_hours": 0,
+        "states_without_ask_regular_hours": 0,
         "rows_with_levels_out_of_order": 0,
         "rows_with_bad_sizes": 0,
-        "rows_regular_hours_without_level_5": 0,
-        "rows_regular_hours_without_level_10": 0,
-        "share_conservation_gap_bid": 0,
-        "share_conservation_gap_ask": 0
+        "states_regular_hours_without_level_5": 0,
+        "states_regular_hours_without_level_10": 0,
+        "rows_differing_from_replayed_messages": 0,
+        "removals_exceeding_shares_at_price": 0,
+        "shares_left_gap_bid": 0,
+        "shares_left_gap_ask": 0
       }
     },
     "MSFT": {
@@ -550,17 +530,6 @@
           "best_ask": 1167900
         }
       ],
-      "settings": {
-        "file": "03272019.NASDAQ_ITCH50.gz",
-        "tickers": [
-          "AAPL",
-          "AMZN",
-          "GOOG",
-          "INTC",
-          "MSFT"
-        ],
-        "book_levels": 10
-      },
       "events_by_type": {
         "new_order": 1136573,
         "partial_cancel": 2852,
@@ -573,6 +542,8 @@
       "checks": {
         "events": 2291060,
         "events_regular_hours": 2269613,
+        "states": 2135614,
+        "states_regular_hours": 2114174,
         "times_out_of_order": 0,
         "executions_regular_hours": 48943,
         "executions_at_best_regular_hours": 48943,
@@ -587,13 +558,16 @@
         "rows_crossed_outside_regular_hours": 0,
         "rows_locked_outside_regular_hours": 0,
         "ns_crossed_or_locked_regular_hours": 0,
-        "rows_one_sided_regular_hours": 0,
+        "states_without_bid_regular_hours": 0,
+        "states_without_ask_regular_hours": 0,
         "rows_with_levels_out_of_order": 0,
         "rows_with_bad_sizes": 0,
-        "rows_regular_hours_without_level_5": 0,
-        "rows_regular_hours_without_level_10": 0,
-        "share_conservation_gap_bid": 0,
-        "share_conservation_gap_ask": 0
+        "states_regular_hours_without_level_5": 0,
+        "states_regular_hours_without_level_10": 0,
+        "rows_differing_from_replayed_messages": 0,
+        "removals_exceeding_shares_at_price": 0,
+        "shares_left_gap_bid": 0,
+        "shares_left_gap_ask": 0
       }
     }
   }
