@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import gzip
+import hashlib
 import json
 from pathlib import Path
 
@@ -67,7 +68,7 @@ def test_pipeline_rebuilds_the_hand_worked_book_from_a_gzip_file(tiny_project: P
     ]
 
     # The saved tables are the hand-worked tables plus the closing cross.
-    message_path, book_path, _ = prepare.table_paths("TEST")
+    message_path, book_path = prepare.table_paths("TEST")
     message_table = pd.read_parquet(message_path)
     book_table = pd.read_parquet(book_path)
     # (The message index is one higher here: the stock's stream now starts with
@@ -93,8 +94,10 @@ def test_pipeline_rebuilds_the_hand_worked_book_from_a_gzip_file(tiny_project: P
         {"time_ns": t(13), "type": "C", "shares": 5_000, "price": P1001, "best_bid": 100_000, "best_ask": 100_300}
     ]
     assert stock["checks"]["executions_at_best_regular_hours"] == 2
+    assert stock["checks"]["rows_differing_from_replayed_messages"] == 0
     assert stock["checks"]["shares_left_gap_bid"] == 0
     assert stock["checks"]["shares_left_gap_ask"] == 0
+    assert summary["regular_hours"] == {"open_s": 34_200, "close_s": 57_600}
 
     # The summary on disk is what `run` returned.
     assert json.loads(prepare.results_path().read_text()) == summary
@@ -128,26 +131,90 @@ def must_not_be_called() -> Path:
     raise AssertionError("the raw file should not be needed again")
 
 
-def test_finished_stages_are_not_repeated(tiny_project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_split_is_not_repeated_when_nothing_changed(
+    tiny_project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     first = prepare.run(workers=1)
     monkeypatch.setattr(prepare, "fetch_itch_file", must_not_be_called)
     assert prepare.run(workers=1) == first
 
 
-def test_a_changed_setting_redoes_the_stage_that_depends_on_it(
+def test_the_tables_follow_the_settings_without_a_new_split(
     tiny_project: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     prepare.run(workers=1)
-    _, book_path, _ = prepare.table_paths("TEST")
+    _, book_path = prepare.table_paths("TEST")
     assert len(pd.read_parquet(book_path).columns) == 8  # 2 levels x 4 columns
 
-    # More book levels: the tables must be rebuilt, but the split is still valid.
+    # More book levels: the tables are rebuilt, and the split is still valid.
     monkeypatch.setattr(config, "BOOK_LEVELS", 3)
     monkeypatch.setattr(prepare, "fetch_itch_file", must_not_be_called)
     summary = prepare.run(workers=1)
     assert len(pd.read_parquet(book_path).columns) == 12  # 3 levels x 4 columns
     assert summary["book_levels"] == 3
-    assert summary["stocks"]["TEST"]["settings"] == {"file": config.ITCH_FILENAME, "tickers": ["TEST"], "book_levels": 3}
+
+
+def test_the_checks_follow_the_session_hours_in_force(
+    tiny_project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = prepare.run(workers=1)["stocks"]["TEST"]["checks"]
+    assert (first["events_regular_hours"], first["executions_regular_hours"]) == (14, 2)
+
+    # Move the opening bell to 10:00:07. Messages 7 to 12 and the cross are
+    # now the regular session: 1 + 2 (the replace) + 1 + 1 + 1 + 1 + 1 = 8 events,
+    # and only one of the two "E" executions (message 12).
+    monkeypatch.setattr(config, "MARKET_OPEN_S", 36_007)
+    monkeypatch.setattr(prepare, "fetch_itch_file", must_not_be_called)
+    summary = prepare.run(workers=1)
+    second = summary["stocks"]["TEST"]["checks"]
+    assert (second["events_regular_hours"], second["executions_regular_hours"]) == (8, 1)
+    assert summary["regular_hours"] == {"open_s": 36_007, "close_s": 57_600}
+
+
+def count_calls(tiny_project: Path, monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """Make the pipeline note every time it asks for the raw file."""
+    calls: list[int] = []
+
+    def fetch() -> Path:
+        calls.append(1)
+        return tiny_project / "raw" / "day.gz"
+
+    monkeypatch.setattr(prepare, "fetch_itch_file", fetch)
+    return calls
+
+
+def test_a_change_to_the_code_that_reads_the_file_redoes_the_split(
+    tiny_project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = count_calls(tiny_project, monkeypatch)
+    first = prepare.run(workers=1)
+    prepare.run(workers=1)
+    assert len(calls) == 1  # the second run reused the split
+    monkeypatch.setattr(prepare, "code_checksum", lambda module: "the checksum of edited code")
+    assert prepare.run(workers=1) == first
+    assert len(calls) == 2  # the raw file was read again
+
+
+def test_a_split_that_was_interrupted_is_done_again(tiny_project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = count_calls(tiny_project, monkeypatch)
+    first = prepare.run(workers=1)
+    # The report is the last thing the split writes. Without it, the stock
+    # files on disk cannot be trusted to be complete.
+    prepare.split_report_path().unlink()
+    assert prepare.run(workers=1) == first
+    assert len(calls) == 2
+
+
+def test_force_redoes_the_split(tiny_project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = count_calls(tiny_project, monkeypatch)
+    first = prepare.run(workers=1)
+    assert prepare.run(force=True, workers=1) == first
+    assert len(calls) == 2
+
+
+def test_code_checksum_is_the_sha256_of_the_source_file() -> None:
+    source = Path(str(itch.__file__)).read_bytes()
+    assert prepare.code_checksum(itch) == hashlib.sha256(source).hexdigest()
 
 
 def test_a_changed_ticker_list_redoes_the_split(tiny_project: Path, monkeypatch: pytest.MonkeyPatch) -> None:

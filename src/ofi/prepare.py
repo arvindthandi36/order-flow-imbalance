@@ -1,8 +1,8 @@
 """Part 0: from Nasdaq's file to order book tables for the five stocks.
 
-Run with:  python -m ofi.prepare          (add --force to redo finished stages)
+Run with:  python -m ofi.prepare          (add --force to split the day's file again)
 
-Stages, each skipped when its outputs already exist:
+Stages:
 
 1. download  data/raw/itch/<day>.NASDAQ_ITCH50.gz            (ofi.download)
 2. split     data/interim/<TICKER>.itch and market.itch      (ofi.itch)
@@ -10,8 +10,14 @@ Stages, each skipped when its outputs already exist:
              data/processed/<TICKER>_orderbook.parquet       (ofi.build)
 4. check     results/order_books.json                        (ofi.book_checks)
 
-Only the last file is small enough to keep in version control. Everything
-else is rebuilt from Nasdaq's file by this script.
+The download and the split are slow (minutes), so their results are kept and
+reused: the download if the file on disk matches its recorded checksum, the
+split if it was made from the same file, for the same stocks, by the same
+code. The build and the check take seconds and are redone on every run, so
+the tables and the numbers in the summary always come from the current code.
+
+Only the summary is small enough to keep in version control. Everything else
+is rebuilt from Nasdaq's file by this script.
 """
 
 from __future__ import annotations
@@ -19,10 +25,12 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import gzip
+import hashlib
 import json
 import time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 import numpy as np
@@ -54,12 +62,11 @@ def split_report_path() -> Path:
     return config.INTERIM_DIR / "split_report.json"
 
 
-def table_paths(ticker: str) -> tuple[Path, Path, Path]:
-    """Where the build stage puts a stock's message table, book table and report."""
+def table_paths(ticker: str) -> tuple[Path, Path]:
+    """Where the build stage puts a stock's message table and order book table."""
     return (
         config.PROCESSED_DIR / f"{ticker}_message.parquet",
         config.PROCESSED_DIR / f"{ticker}_orderbook.parquet",
-        config.PROCESSED_DIR / f"{ticker}_report.json",
     )
 
 
@@ -73,19 +80,22 @@ def split_settings() -> dict[str, Any]:
     return {"file": config.ITCH_FILENAME, "tickers": list(config.TICKERS)}
 
 
-def build_settings() -> dict[str, Any]:
-    """The settings the build stage depends on."""
-    return {**split_settings(), "book_levels": config.BOOK_LEVELS}
+def code_checksum(module: ModuleType) -> str:
+    """SHA-256 of a module's source file: it changes whenever the code does."""
+    return hashlib.sha256(Path(str(module.__file__)).read_bytes()).hexdigest()
 
 
 def split_stage(force: bool = False) -> dict[str, Any]:
     """Stream the day's file once and keep only the five stocks' messages."""
+    # An earlier result is reused only if it was made from the same file, for
+    # the same stocks, by the same code.
+    made_with = {"settings": split_settings(), "code_sha256": code_checksum(itch)}
     outputs = [stock_file(name) for name in (itch.MARKET, *config.TICKERS)]
     if not force and split_report_path().exists() and all(path.exists() for path in outputs):
         cached: dict[str, Any] = json.loads(split_report_path().read_text())
-        # Reuse the earlier result only if it was made with today's settings.
-        if cached.get("settings") == split_settings():
-            return cached
+        if cached.get("made_with") == made_with:
+            earlier: dict[str, Any] = cached["report"]
+            return earlier
     # The report is written last and removed first, so that a run that is
     # interrupted part-way is never mistaken for a finished one.
     split_report_path().unlink(missing_ok=True)
@@ -97,7 +107,7 @@ def split_stage(force: bool = False) -> dict[str, Any]:
     with gzip.open(raw_path, "rb") as source:
         report = dataclasses.asdict(itch.split_by_stock(source, config.INTERIM_DIR, config.TICKERS))
     report["settings"] = split_settings()
-    split_report_path().write_text(json.dumps(report, indent=2) + "\n")
+    split_report_path().write_text(json.dumps({"made_with": made_with, "report": report}, indent=2) + "\n")
     print(f"split {report['total_messages']:,} messages in {time.perf_counter() - started:.0f} s")
     return report
 
@@ -113,33 +123,46 @@ def system_events() -> list[dict[str, Any]]:
     return events
 
 
-def build_stage(ticker: str, force: bool = False) -> dict[str, Any]:
-    """Rebuild one stock's order book, save its two tables and check them."""
-    message_path, book_path, report_path = table_paths(ticker)
-    if not force and all(path.exists() for path in (message_path, book_path, report_path)):
-        cached: dict[str, Any] = json.loads(report_path.read_text())
-        if cached.get("settings") == build_settings():
-            return cached
-    report_path.unlink(missing_ok=True)  # as in the split stage: removed first, written last
+def build_stage(ticker: str) -> dict[str, Any]:
+    """Rebuild one stock's order book and save its two tables."""
     builder = build_from_file(stock_file(ticker), ticker, config.BOOK_LEVELS)
-    messages, book = builder.tables()
-    report = builder.report()
-    report["settings"] = build_settings()
-    report["events_by_type"] = events_by_type(messages)
-    report["crosses"] = crosses_with_quotes(report["crosses"], messages, book)
-    report["checks"] = check_tables(
-        messages,
-        book,
-        report["shares_left_bid"],
-        report["shares_left_ask"],
-        config.MARKET_OPEN_S * config.NS_PER_SECOND,
-        config.MARKET_CLOSE_S * config.NS_PER_SECOND,
-    )
     config.PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
-    messages.to_parquet(message_path, index=False)
-    book.to_parquet(book_path, index=False)
-    report_path.write_text(json.dumps(report, indent=2) + "\n")
-    return report
+    for table, path in zip(builder.tables(), table_paths(ticker)):
+        # Written under a temporary name and renamed when complete, so that a
+        # table on disk is never half-written.
+        partial = path.with_name(path.name + ".partial")
+        table.to_parquet(partial, index=False)
+        partial.replace(path)
+    return builder.report()
+
+
+def check_stage(ticker: str, report: dict[str, Any]) -> dict[str, Any]:
+    """Read one stock's two tables back from disk and check them.
+
+    `report` is what the build stage returned. The checks run on the files as
+    saved, which are the files every later part of the project reads.
+    """
+    message_path, book_path = table_paths(ticker)
+    messages = pd.read_parquet(message_path)
+    book = pd.read_parquet(book_path)
+    return {
+        "events_by_type": events_by_type(messages),
+        "crosses": crosses_with_quotes(report["crosses"], messages, book),
+        "checks": check_tables(
+            messages,
+            book,
+            report["shares_left_bid"],
+            report["shares_left_ask"],
+            config.MARKET_OPEN_S * config.NS_PER_SECOND,
+            config.MARKET_CLOSE_S * config.NS_PER_SECOND,
+        ),
+    }
+
+
+def prepare_stock(ticker: str) -> dict[str, Any]:
+    """Build, save and check one stock's tables, and return all that was learned."""
+    report = build_stage(ticker)
+    return {**report, **check_stage(ticker, report)}
 
 
 def events_by_type(messages: pd.DataFrame) -> dict[str, int]:
@@ -171,13 +194,13 @@ def run(force: bool = False, workers: int | None = None) -> dict[str, Any]:
     started = time.perf_counter()
     workers = len(config.TICKERS) if workers is None else workers
     if workers == 1:
-        reports = [build_stage(ticker, force) for ticker in config.TICKERS]
+        reports = [prepare_stock(ticker) for ticker in config.TICKERS]
     else:
         # The five books are independent of each other, so they are rebuilt at
         # the same time, each in its own process.
         with ProcessPoolExecutor(max_workers=workers) as pool:
-            reports = list(pool.map(build_stage, config.TICKERS, [force] * len(config.TICKERS)))
-    print(f"order books ready in {time.perf_counter() - started:.0f} s")
+            reports = list(pool.map(prepare_stock, config.TICKERS))
+    print(f"order books built and checked in {time.perf_counter() - started:.0f} s")
 
     # Cross-check of the split: the stock's file was filled by stock locate
     # code. Counting Add Order messages by the ticker they carry is a second,
@@ -205,6 +228,7 @@ def run(force: bool = False, workers: int | None = None) -> dict[str, Any]:
         "file": split_report,
         "add_orders_cross_check": add_orders,
         "system_events": events,
+        "regular_hours": {"open_s": config.MARKET_OPEN_S, "close_s": config.MARKET_CLOSE_S},
         "book_levels": config.BOOK_LEVELS,
         "stocks": dict(zip(config.TICKERS, reports)),
     }
@@ -215,7 +239,7 @@ def run(force: bool = False, workers: int | None = None) -> dict[str, Any]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Rebuild the five order books from Nasdaq's file.")
-    parser.add_argument("--force", action="store_true", help="redo stages whose outputs already exist")
+    parser.add_argument("--force", action="store_true", help="split the day's file again even if that was done")
     summary = run(parser.parse_args().force)
     for ticker, report in summary["stocks"].items():
         checks = report["checks"]
@@ -223,6 +247,8 @@ def main() -> None:
             f"{ticker}: {report['itch_messages']:,} messages -> {report['events']:,} events; "
             f"executions at the best price in regular hours: "
             f"{checks['executions_at_best_regular_hours']:,} of {checks['executions_regular_hours']:,}; "
+            f"book rows that differ from a replay of the messages: "
+            f"{checks['rows_differing_from_replayed_messages']:,}; "
             f"did not fit the book: {sum(report['messages_that_did_not_fit_the_book'].values())}"
         )
     print(f"wrote {results_path()}")
