@@ -32,6 +32,7 @@ from typing import Any
 
 from ofi import config
 from ofi.download import fetch_small_file
+from ofi.files import write_json
 
 # The Federal Reserve lists recent years' meetings on one calendar page, and
 # gives each older year a page of its own.
@@ -276,8 +277,7 @@ def run() -> dict[str, Any]:
     }
     if config.TRADE_DATE.isoformat() not in result["days_that_pass"]:
         raise ValueError(f"the configured day {config.TRADE_DATE} does not pass the screen")
-    config.RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    (config.RESULTS_DIR / "day_choice.json").write_text(json.dumps(result, indent=2) + "\n")
+    write_json(config.RESULTS_DIR / "day_choice.json", result)
     return result
 
 

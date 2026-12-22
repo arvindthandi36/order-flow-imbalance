@@ -40,6 +40,7 @@ from ofi import config, itch
 from ofi.book_checks import check_tables
 from ofi.build import CROSS, build_from_file
 from ofi.download import fetch_itch_file, read_manifest
+from ofi.files import write_json
 
 EVENT_NAMES: dict[int, str] = {
     1: "new_order",
@@ -85,11 +86,16 @@ def code_checksum(module: ModuleType) -> str:
     return hashlib.sha256(Path(str(module.__file__)).read_bytes()).hexdigest()
 
 
+# Taken once, when this program starts, so that it describes the code that is
+# actually running (a file edited while the program runs would not be).
+SPLIT_CODE_SHA256: str = code_checksum(itch)
+
+
 def split_stage(force: bool = False) -> dict[str, Any]:
     """Stream the day's file once and keep only the five stocks' messages."""
     # An earlier result is reused only if it was made from the same file, for
     # the same stocks, by the same code.
-    made_with = {"settings": split_settings(), "code_sha256": code_checksum(itch)}
+    made_with = {"settings": split_settings(), "code_sha256": SPLIT_CODE_SHA256}
     outputs = [stock_file(name) for name in (itch.MARKET, *config.TICKERS)]
     if not force and split_report_path().exists() and all(path.exists() for path in outputs):
         cached: dict[str, Any] = json.loads(split_report_path().read_text())
@@ -107,7 +113,7 @@ def split_stage(force: bool = False) -> dict[str, Any]:
     with gzip.open(raw_path, "rb") as source:
         report = dataclasses.asdict(itch.split_by_stock(source, config.INTERIM_DIR, config.TICKERS))
     report["settings"] = split_settings()
-    split_report_path().write_text(json.dumps({"made_with": made_with, "report": report}, indent=2) + "\n")
+    write_json(split_report_path(), {"made_with": made_with, "report": report})
     print(f"split {report['total_messages']:,} messages in {time.perf_counter() - started:.0f} s")
     return report
 
@@ -123,46 +129,73 @@ def system_events() -> list[dict[str, Any]]:
     return events
 
 
-def build_stage(ticker: str) -> dict[str, Any]:
+@dataclasses.dataclass(frozen=True)
+class StockJob:
+    """Everything needed to build and check one stock's tables.
+
+    The stocks are processed in separate processes, and a new process starts
+    from the settings written in ofi/config.py. Handing each one its settings
+    explicitly makes sure that it uses the same ones as the program that
+    started it and that are written into the summary.
+    """
+
+    ticker: str
+    source: Path  # the stock's ITCH messages
+    message_path: Path  # where to save its message table
+    book_path: Path  # where to save its order book table
+    levels: int
+    open_ns: int  # the regular session, in nanoseconds after midnight
+    close_ns: int
+
+
+def stock_job(ticker: str) -> StockJob:
+    """The job for one stock under the current settings."""
+    message_path, book_path = table_paths(ticker)
+    return StockJob(
+        ticker=ticker,
+        source=stock_file(ticker),
+        message_path=message_path,
+        book_path=book_path,
+        levels=config.BOOK_LEVELS,
+        open_ns=config.MARKET_OPEN_S * config.NS_PER_SECOND,
+        close_ns=config.MARKET_CLOSE_S * config.NS_PER_SECOND,
+    )
+
+
+def build_stage(job: StockJob) -> dict[str, Any]:
     """Rebuild one stock's order book and save its two tables."""
-    builder = build_from_file(stock_file(ticker), ticker, config.BOOK_LEVELS)
-    config.PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
-    for table, path in zip(builder.tables(), table_paths(ticker)):
+    builder = build_from_file(job.source, job.ticker, job.levels)
+    for table, path in zip(builder.tables(), (job.message_path, job.book_path)):
         # Written under a temporary name and renamed when complete, so that a
         # table on disk is never half-written.
+        path.parent.mkdir(parents=True, exist_ok=True)
         partial = path.with_name(path.name + ".partial")
         table.to_parquet(partial, index=False)
         partial.replace(path)
     return builder.report()
 
 
-def check_stage(ticker: str, report: dict[str, Any]) -> dict[str, Any]:
+def check_stage(job: StockJob, report: dict[str, Any]) -> dict[str, Any]:
     """Read one stock's two tables back from disk and check them.
 
     `report` is what the build stage returned. The checks run on the files as
     saved, which are the files every later part of the project reads.
     """
-    message_path, book_path = table_paths(ticker)
-    messages = pd.read_parquet(message_path)
-    book = pd.read_parquet(book_path)
+    messages = pd.read_parquet(job.message_path)
+    book = pd.read_parquet(job.book_path)
     return {
         "events_by_type": events_by_type(messages),
         "crosses": crosses_with_quotes(report["crosses"], messages, book),
         "checks": check_tables(
-            messages,
-            book,
-            report["shares_left_bid"],
-            report["shares_left_ask"],
-            config.MARKET_OPEN_S * config.NS_PER_SECOND,
-            config.MARKET_CLOSE_S * config.NS_PER_SECOND,
+            messages, book, report["shares_left_bid"], report["shares_left_ask"], job.open_ns, job.close_ns
         ),
     }
 
 
-def prepare_stock(ticker: str) -> dict[str, Any]:
+def prepare_stock(job: StockJob) -> dict[str, Any]:
     """Build, save and check one stock's tables, and return all that was learned."""
-    report = build_stage(ticker)
-    return {**report, **check_stage(ticker, report)}
+    report = build_stage(job)
+    return {**report, **check_stage(job, report)}
 
 
 def events_by_type(messages: pd.DataFrame) -> dict[str, int]:
@@ -193,13 +226,14 @@ def run(force: bool = False, workers: int | None = None) -> dict[str, Any]:
     split_report = split_stage(force)
     started = time.perf_counter()
     workers = len(config.TICKERS) if workers is None else workers
+    jobs = [stock_job(ticker) for ticker in config.TICKERS]
     if workers == 1:
-        reports = [prepare_stock(ticker) for ticker in config.TICKERS]
+        reports = [prepare_stock(job) for job in jobs]
     else:
         # The five books are independent of each other, so they are rebuilt at
         # the same time, each in its own process.
         with ProcessPoolExecutor(max_workers=workers) as pool:
-            reports = list(pool.map(prepare_stock, config.TICKERS))
+            reports = list(pool.map(prepare_stock, jobs))
     print(f"order books built and checked in {time.perf_counter() - started:.0f} s")
 
     # Cross-check of the split: the stock's file was filled by stock locate
@@ -232,8 +266,7 @@ def run(force: bool = False, workers: int | None = None) -> dict[str, Any]:
         "book_levels": config.BOOK_LEVELS,
         "stocks": dict(zip(config.TICKERS, reports)),
     }
-    config.RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    results_path().write_text(json.dumps(summary, indent=2) + "\n")
+    write_json(results_path(), summary)
     return summary
 
 

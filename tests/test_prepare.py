@@ -190,7 +190,7 @@ def test_a_change_to_the_code_that_reads_the_file_redoes_the_split(
     first = prepare.run(workers=1)
     prepare.run(workers=1)
     assert len(calls) == 1  # the second run reused the split
-    monkeypatch.setattr(prepare, "code_checksum", lambda module: "the checksum of edited code")
+    monkeypatch.setattr(prepare, "SPLIT_CODE_SHA256", "the checksum of edited code")
     assert prepare.run(workers=1) == first
     assert len(calls) == 2  # the raw file was read again
 
@@ -215,6 +215,23 @@ def test_force_redoes_the_split(tiny_project: Path, monkeypatch: pytest.MonkeyPa
 def test_code_checksum_is_the_sha256_of_the_source_file() -> None:
     source = Path(str(itch.__file__)).read_bytes()
     assert prepare.code_checksum(itch) == hashlib.sha256(source).hexdigest()
+    assert prepare.SPLIT_CODE_SHA256 == prepare.code_checksum(itch)
+
+
+def test_separate_processes_use_the_settings_in_force(tiny_project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # With more than one worker each stock is handled by a new process, which
+    # starts from the settings written in ofi/config.py (10 levels, the real
+    # folders, a 09:30 open). It must use the ones in force here instead:
+    # 2 levels, the temporary folders and an opening bell moved to 10:00:07.
+    monkeypatch.setattr(config, "MARKET_OPEN_S", 36_007)
+    summary = prepare.run(workers=2)
+    _, book_path = prepare.table_paths("TEST")
+    assert book_path.parent == tiny_project / "processed"
+    assert len(pd.read_parquet(book_path).columns) == 8  # 2 levels x 4 columns
+    checks = summary["stocks"]["TEST"]["checks"]
+    assert (checks["events_regular_hours"], checks["executions_regular_hours"]) == (8, 1)
+    assert "states_regular_hours_without_level_2" in checks
+    assert summary == prepare.run(workers=1)  # one process or several: the same summary
 
 
 def test_a_changed_ticker_list_redoes_the_split(tiny_project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
