@@ -33,6 +33,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from ofi import config
@@ -40,6 +41,17 @@ from ofi.files import write_table
 
 # The columns every day's message table has, in this order.
 COMMON_COLUMNS: list[str] = ["time_ns", "event", "order_id", "size", "price", "direction"]
+
+# The event types, by the code used in the `event` column (LOBSTER's codes).
+EVENT_NAMES: dict[int, str] = {
+    1: "new_order",
+    2: "partial_cancel",
+    3: "delete",
+    4: "execution",
+    5: "hidden_execution",
+    6: "cross",
+    7: "trading_action",
+}
 
 DESCRIPTIONS: dict[str, str] = {
     config.ITCH_DAY: "order books rebuilt in this repository from Nasdaq's TotalView-ITCH file",
@@ -69,3 +81,13 @@ def load_tables(day: str, ticker: str) -> tuple[pd.DataFrame, pd.DataFrame]:
     if len(messages) != len(book):
         raise ValueError(f"{message_path} has {len(messages)} rows but {book_path} has {len(book)}")
     return messages, book
+
+
+def events_by_type(messages: pd.DataFrame) -> dict[str, int]:
+    """How many events of each type a message table holds."""
+    codes = messages["event"].to_numpy()
+    unknown = sorted(set(np.unique(codes).tolist()) - set(EVENT_NAMES))
+    if unknown:
+        raise ValueError(f"event codes that are not in the list of event types: {unknown}")
+    counts = np.bincount(codes, minlength=len(EVENT_NAMES) + 1)
+    return {name: int(counts[code]) for code, name in EVENT_NAMES.items()}

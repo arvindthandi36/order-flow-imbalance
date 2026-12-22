@@ -39,20 +39,9 @@ import pandas as pd
 from ofi import config, itch
 from ofi.book_checks import check_tables
 from ofi.build import CROSS, build_from_file
-from ofi.days import table_paths
+from ofi.days import events_by_type, table_paths
 from ofi.download import fetch_itch_file, read_manifest
 from ofi.files import write_json, write_table
-
-EVENT_NAMES: dict[int, str] = {
-    1: "new_order",
-    2: "partial_cancel",
-    3: "delete",
-    4: "execution",
-    5: "hidden_execution",
-    6: "cross",
-    7: "trading_action",
-}
-
 
 def stock_file(ticker: str) -> Path:
     """Where the split stage puts one stock's raw ITCH messages."""
@@ -187,12 +176,6 @@ def prepare_stock(job: StockJob) -> dict[str, Any]:
     """Build, save and check one stock's tables, and return all that was learned."""
     report = build_stage(job)
     return {**report, **check_stage(job, report)}
-
-
-def events_by_type(messages: pd.DataFrame) -> dict[str, int]:
-    """How many events of each type the message table holds."""
-    counts = np.bincount(messages["event"].to_numpy(), minlength=len(EVENT_NAMES) + 1)
-    return {name: int(counts[code]) for code, name in EVENT_NAMES.items()}
 
 
 def crosses_with_quotes(

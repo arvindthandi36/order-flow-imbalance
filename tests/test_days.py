@@ -8,7 +8,7 @@ import pandas as pd
 import pytest
 
 from ofi import config
-from ofi.days import COMMON_COLUMNS, DESCRIPTIONS, load_tables, save_tables, table_paths
+from ofi.days import COMMON_COLUMNS, DESCRIPTIONS, EVENT_NAMES, events_by_type, load_tables, save_tables, table_paths
 
 
 @pytest.fixture
@@ -64,3 +64,33 @@ def test_tables_of_different_lengths_are_refused(processed: Path) -> None:
     book.iloc[:1].to_parquet(table_paths("2012-06-21", "TEST")[1], index=False)
     with pytest.raises(ValueError, match="has 2 rows but .* has 1"):
         load_tables("2012-06-21", "TEST")
+
+
+def test_events_are_counted_under_their_names() -> None:
+    # Seven kinds of event, each with the code LOBSTER gives it.
+    assert EVENT_NAMES == {
+        1: "new_order",
+        2: "partial_cancel",
+        3: "delete",
+        4: "execution",
+        5: "hidden_execution",
+        6: "cross",
+        7: "trading_action",
+    }
+    table = pd.DataFrame({"event": [1, 1, 1, 4, 5, 5, 3]})
+    assert events_by_type(table) == {
+        "new_order": 3,
+        "partial_cancel": 0,
+        "delete": 1,
+        "execution": 1,
+        "hidden_execution": 2,
+        "cross": 0,
+        "trading_action": 0,
+    }
+
+
+@pytest.mark.parametrize("stranger", [0, 8, -1])
+def test_an_event_code_with_no_name_is_refused(stranger: int) -> None:
+    table = pd.DataFrame({"event": [1, stranger, 4]})
+    with pytest.raises(ValueError, match="not in the list of event types"):
+        events_by_type(table)
