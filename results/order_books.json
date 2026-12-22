@@ -1,0 +1,535 @@
+{
+  "source": {
+    "bytes": 5510131732,
+    "downloaded_at_utc": "2026-12-22T19:33:44+00:00",
+    "md5": "b8b7512da3f05b5565768d0da78ab36a",
+    "server_last_modified": "Thu, 28 Mar 2019 18:26:55 GMT",
+    "sha256": "7997025b9e09dd6c2ecb0bfa48a856197e6e800711ab67367ee0f2ab724b9ba8",
+    "source_folder": "https://emi.nasdaq.com/ITCH/Nasdaq%20ITCH/",
+    "source_url": "https://emi.nasdaq.com/ITCH/Nasdaq%20ITCH/03272019.NASDAQ_ITCH50.gz",
+    "trade_date": "2019-03-27"
+  },
+  "file": {
+    "total_messages": 422264305,
+    "total_bytes": 12874304981,
+    "messages_by_type": {
+      "A": 186296811,
+      "C": 137556,
+      "D": 181953144,
+      "E": 7331047,
+      "F": 1477447,
+      "H": 8780,
+      "I": 3674503,
+      "J": 30,
+      "K": 1,
+      "L": 193290,
+      "P": 1105314,
+      "Q": 17445,
+      "R": 8712,
+      "S": 6,
+      "U": 34555656,
+      "V": 1,
+      "X": 5495709,
+      "Y": 8853
+    },
+    "locate_codes": {
+      "AAPL": 14,
+      "AMZN": 378,
+      "GOOG": 3434,
+      "INTC": 4135,
+      "MSFT": 5227
+    },
+    "kept_messages": {
+      "market": 8,
+      "AAPL": 2010613,
+      "AMZN": 1279596,
+      "GOOG": 1443055,
+      "INTC": 1419112,
+      "MSFT": 2136091
+    },
+    "add_orders_by_symbol": {
+      "AAPL": 926399,
+      "AMZN": 582300,
+      "GOOG": 658791,
+      "INTC": 659390,
+      "MSFT": 981127
+    },
+    "ended_with_marker": false
+  },
+  "add_orders_cross_check": {
+    "AAPL": {
+      "named_in_whole_file": 926399,
+      "in_stock_file": 926399
+    },
+    "AMZN": {
+      "named_in_whole_file": 582300,
+      "in_stock_file": 582300
+    },
+    "GOOG": {
+      "named_in_whole_file": 658791,
+      "in_stock_file": 658791
+    },
+    "INTC": {
+      "named_in_whole_file": 659390,
+      "in_stock_file": 659390
+    },
+    "MSFT": {
+      "named_in_whole_file": 981127,
+      "in_stock_file": 981127
+    }
+  },
+  "system_events": [
+    {
+      "code": "O",
+      "time_ns": 10951068525924
+    },
+    {
+      "code": "S",
+      "time_ns": 14400000178025
+    },
+    {
+      "code": "Q",
+      "time_ns": 34200000043120
+    },
+    {
+      "code": "M",
+      "time_ns": 57600000042707
+    },
+    {
+      "code": "E",
+      "time_ns": 72000000023179
+    },
+    {
+      "code": "C",
+      "time_ns": 72300000033611
+    }
+  ],
+  "book_levels": 10,
+  "stocks": {
+    "AAPL": {
+      "itch_messages": 2010613,
+      "itch_messages_by_type": {
+        "A": 924117,
+        "C": 508,
+        "D": 882302,
+        "E": 54456,
+        "F": 2282,
+        "H": 1,
+        "I": 420,
+        "L": 52,
+        "P": 6995,
+        "Q": 2,
+        "R": 1,
+        "U": 136656,
+        "X": 2820,
+        "Y": 1
+      },
+      "events": 2146795,
+      "messages_that_did_not_fit_the_book": {},
+      "executions_with_price_at_another_price": 507,
+      "executions_with_price_not_printable": 8,
+      "orders_left_in_book": 0,
+      "shares_left_bid": 0,
+      "shares_left_ask": 0,
+      "trading_actions": [
+        {
+          "time_ns": 11220957468157,
+          "state": "T",
+          "reason": ""
+        }
+      ],
+      "crosses": [
+        {
+          "time_ns": 34200606488029,
+          "type": "O",
+          "shares": 207366,
+          "price": 1887100,
+          "best_bid": 1885800,
+          "best_ask": 1888400
+        },
+        {
+          "time_ns": 57600455466798,
+          "type": "C",
+          "shares": 2207723,
+          "price": 1884700,
+          "best_bid": 1884700,
+          "best_ask": 1885200
+        }
+      ],
+      "events_by_type": {
+        "new_order": 1063055,
+        "partial_cancel": 2820,
+        "delete": 1018958,
+        "execution": 54964,
+        "hidden_execution": 6995,
+        "cross": 2,
+        "trading_action": 1
+      },
+      "checks": {
+        "events": 2146795,
+        "events_regular_hours": 2097418,
+        "times_out_of_order": 0,
+        "executions_regular_hours": 54057,
+        "executions_at_best_regular_hours": 54057,
+        "executions_outside_regular_hours": 399,
+        "executions_at_best_outside_regular_hours": 399,
+        "executions_with_price_regular_hours": 507,
+        "executions_with_price_at_best_regular_hours": 507,
+        "executions_with_price_outside_regular_hours": 1,
+        "executions_with_price_at_best_outside_regular_hours": 1,
+        "rows_crossed_regular_hours": 0,
+        "rows_locked_regular_hours": 0,
+        "rows_crossed_outside_regular_hours": 0,
+        "rows_locked_outside_regular_hours": 0,
+        "ns_crossed_or_locked_regular_hours": 0,
+        "rows_one_sided_regular_hours": 0,
+        "rows_with_levels_out_of_order": 0,
+        "rows_with_bad_sizes": 0,
+        "rows_regular_hours_without_level_5": 0,
+        "rows_regular_hours_without_level_10": 0,
+        "share_conservation_gap_bid": 0,
+        "share_conservation_gap_ask": 0
+      }
+    },
+    "AMZN": {
+      "itch_messages": 1279596,
+      "itch_messages_by_type": {
+        "A": 579875,
+        "C": 63,
+        "D": 565083,
+        "E": 22955,
+        "F": 2425,
+        "H": 1,
+        "I": 421,
+        "L": 51,
+        "P": 11007,
+        "Q": 2,
+        "R": 1,
+        "U": 97630,
+        "X": 81,
+        "Y": 1
+      },
+      "events": 1376752,
+      "messages_that_did_not_fit_the_book": {},
+      "executions_with_price_at_another_price": 63,
+      "executions_with_price_not_printable": 1,
+      "orders_left_in_book": 0,
+      "shares_left_bid": 0,
+      "shares_left_ask": 0,
+      "trading_actions": [
+        {
+          "time_ns": 11221005290503,
+          "state": "T",
+          "reason": ""
+        }
+      ],
+      "crosses": [
+        {
+          "time_ns": 34200309007434,
+          "type": "O",
+          "shares": 23679,
+          "price": 17841300,
+          "best_bid": 17840000,
+          "best_ask": 17853000
+        },
+        {
+          "time_ns": 57600770462072,
+          "type": "C",
+          "shares": 148707,
+          "price": 17657000,
+          "best_bid": 17656800,
+          "best_ask": 17660000
+        }
+      ],
+      "events_by_type": {
+        "new_order": 679930,
+        "partial_cancel": 81,
+        "delete": 662713,
+        "execution": 23018,
+        "hidden_execution": 11007,
+        "cross": 2,
+        "trading_action": 1
+      },
+      "checks": {
+        "events": 1376752,
+        "events_regular_hours": 1328219,
+        "times_out_of_order": 0,
+        "executions_regular_hours": 22712,
+        "executions_at_best_regular_hours": 22712,
+        "executions_outside_regular_hours": 243,
+        "executions_at_best_outside_regular_hours": 243,
+        "executions_with_price_regular_hours": 62,
+        "executions_with_price_at_best_regular_hours": 62,
+        "executions_with_price_outside_regular_hours": 1,
+        "executions_with_price_at_best_outside_regular_hours": 1,
+        "rows_crossed_regular_hours": 0,
+        "rows_locked_regular_hours": 0,
+        "rows_crossed_outside_regular_hours": 0,
+        "rows_locked_outside_regular_hours": 0,
+        "ns_crossed_or_locked_regular_hours": 0,
+        "rows_one_sided_regular_hours": 0,
+        "rows_with_levels_out_of_order": 0,
+        "rows_with_bad_sizes": 0,
+        "rows_regular_hours_without_level_5": 0,
+        "rows_regular_hours_without_level_10": 0,
+        "share_conservation_gap_bid": 0,
+        "share_conservation_gap_ask": 0
+      }
+    },
+    "GOOG": {
+      "itch_messages": 1443055,
+      "itch_messages_by_type": {
+        "A": 657820,
+        "C": 26,
+        "D": 652355,
+        "E": 9341,
+        "F": 971,
+        "H": 1,
+        "I": 420,
+        "L": 44,
+        "P": 4129,
+        "Q": 2,
+        "R": 1,
+        "U": 117933,
+        "X": 11,
+        "Y": 1
+      },
+      "events": 1560522,
+      "messages_that_did_not_fit_the_book": {},
+      "executions_with_price_at_another_price": 26,
+      "executions_with_price_not_printable": 0,
+      "orders_left_in_book": 0,
+      "shares_left_bid": 0,
+      "shares_left_ask": 0,
+      "trading_actions": [
+        {
+          "time_ns": 11221280027763,
+          "state": "T",
+          "reason": ""
+        }
+      ],
+      "crosses": [
+        {
+          "time_ns": 34200648215638,
+          "type": "O",
+          "shares": 8687,
+          "price": 11855000,
+          "best_bid": 11842600,
+          "best_ask": 11880400
+        },
+        {
+          "time_ns": 57600337100059,
+          "type": "C",
+          "shares": 68315,
+          "price": 11730200,
+          "best_bid": 11724600,
+          "best_ask": 11730200
+        }
+      ],
+      "events_by_type": {
+        "new_order": 776724,
+        "partial_cancel": 11,
+        "delete": 770288,
+        "execution": 9367,
+        "hidden_execution": 4129,
+        "cross": 2,
+        "trading_action": 1
+      },
+      "checks": {
+        "events": 1560522,
+        "events_regular_hours": 1546323,
+        "times_out_of_order": 0,
+        "executions_regular_hours": 9327,
+        "executions_at_best_regular_hours": 9327,
+        "executions_outside_regular_hours": 14,
+        "executions_at_best_outside_regular_hours": 14,
+        "executions_with_price_regular_hours": 26,
+        "executions_with_price_at_best_regular_hours": 26,
+        "executions_with_price_outside_regular_hours": 0,
+        "executions_with_price_at_best_outside_regular_hours": 0,
+        "rows_crossed_regular_hours": 0,
+        "rows_locked_regular_hours": 0,
+        "rows_crossed_outside_regular_hours": 0,
+        "rows_locked_outside_regular_hours": 0,
+        "ns_crossed_or_locked_regular_hours": 0,
+        "rows_one_sided_regular_hours": 0,
+        "rows_with_levels_out_of_order": 0,
+        "rows_with_bad_sizes": 0,
+        "rows_regular_hours_without_level_5": 0,
+        "rows_regular_hours_without_level_10": 0,
+        "share_conservation_gap_bid": 0,
+        "share_conservation_gap_ask": 0
+      }
+    },
+    "INTC": {
+      "itch_messages": 1419112,
+      "itch_messages_by_type": {
+        "A": 658412,
+        "C": 311,
+        "D": 637927,
+        "E": 25677,
+        "F": 978,
+        "H": 1,
+        "I": 420,
+        "L": 55,
+        "P": 2155,
+        "Q": 2,
+        "R": 1,
+        "U": 89639,
+        "X": 3533,
+        "Y": 1
+      },
+      "events": 1508274,
+      "messages_that_did_not_fit_the_book": {},
+      "executions_with_price_at_another_price": 311,
+      "executions_with_price_not_printable": 27,
+      "orders_left_in_book": 0,
+      "shares_left_bid": 0,
+      "shares_left_ask": 0,
+      "trading_actions": [
+        {
+          "time_ns": 11221339424146,
+          "state": "T",
+          "reason": ""
+        }
+      ],
+      "crosses": [
+        {
+          "time_ns": 34200004173583,
+          "type": "O",
+          "shares": 221720,
+          "price": 535900,
+          "best_bid": 534000,
+          "best_ask": 536900
+        },
+        {
+          "time_ns": 57600386150284,
+          "type": "C",
+          "shares": 1415555,
+          "price": 531600,
+          "best_bid": 531500,
+          "best_ask": 531700
+        }
+      ],
+      "events_by_type": {
+        "new_order": 749029,
+        "partial_cancel": 3533,
+        "delete": 727566,
+        "execution": 25988,
+        "hidden_execution": 2155,
+        "cross": 2,
+        "trading_action": 1
+      },
+      "checks": {
+        "events": 1508274,
+        "events_regular_hours": 1496352,
+        "times_out_of_order": 0,
+        "executions_regular_hours": 25624,
+        "executions_at_best_regular_hours": 25624,
+        "executions_outside_regular_hours": 53,
+        "executions_at_best_outside_regular_hours": 53,
+        "executions_with_price_regular_hours": 311,
+        "executions_with_price_at_best_regular_hours": 311,
+        "executions_with_price_outside_regular_hours": 0,
+        "executions_with_price_at_best_outside_regular_hours": 0,
+        "rows_crossed_regular_hours": 0,
+        "rows_locked_regular_hours": 0,
+        "rows_crossed_outside_regular_hours": 0,
+        "rows_locked_outside_regular_hours": 0,
+        "ns_crossed_or_locked_regular_hours": 0,
+        "rows_one_sided_regular_hours": 0,
+        "rows_with_levels_out_of_order": 0,
+        "rows_with_bad_sizes": 0,
+        "rows_regular_hours_without_level_5": 0,
+        "rows_regular_hours_without_level_10": 0,
+        "share_conservation_gap_bid": 0,
+        "share_conservation_gap_ask": 0
+      }
+    },
+    "MSFT": {
+      "itch_messages": 2136091,
+      "itch_messages_by_type": {
+        "A": 978843,
+        "C": 1190,
+        "D": 941169,
+        "E": 49059,
+        "F": 2284,
+        "H": 1,
+        "I": 421,
+        "L": 54,
+        "P": 4768,
+        "Q": 2,
+        "R": 1,
+        "U": 155446,
+        "X": 2852,
+        "Y": 1
+      },
+      "events": 2291060,
+      "messages_that_did_not_fit_the_book": {},
+      "executions_with_price_at_another_price": 1190,
+      "executions_with_price_not_printable": 211,
+      "orders_left_in_book": 0,
+      "shares_left_bid": 0,
+      "shares_left_ask": 0,
+      "trading_actions": [
+        {
+          "time_ns": 11221431988439,
+          "state": "T",
+          "reason": ""
+        }
+      ],
+      "crosses": [
+        {
+          "time_ns": 34201072368709,
+          "type": "O",
+          "shares": 177474,
+          "price": 1179300,
+          "best_bid": 1177600,
+          "best_ask": 1180000
+        },
+        {
+          "time_ns": 57600598331864,
+          "type": "C",
+          "shares": 2556835,
+          "price": 1167700,
+          "best_bid": 1167700,
+          "best_ask": 1167900
+        }
+      ],
+      "events_by_type": {
+        "new_order": 1136573,
+        "partial_cancel": 2852,
+        "delete": 1096615,
+        "execution": 50249,
+        "hidden_execution": 4768,
+        "cross": 2,
+        "trading_action": 1
+      },
+      "checks": {
+        "events": 2291060,
+        "events_regular_hours": 2269613,
+        "times_out_of_order": 0,
+        "executions_regular_hours": 48943,
+        "executions_at_best_regular_hours": 48943,
+        "executions_outside_regular_hours": 116,
+        "executions_at_best_outside_regular_hours": 116,
+        "executions_with_price_regular_hours": 1190,
+        "executions_with_price_at_best_regular_hours": 1190,
+        "executions_with_price_outside_regular_hours": 0,
+        "executions_with_price_at_best_outside_regular_hours": 0,
+        "rows_crossed_regular_hours": 0,
+        "rows_locked_regular_hours": 0,
+        "rows_crossed_outside_regular_hours": 0,
+        "rows_locked_outside_regular_hours": 0,
+        "ns_crossed_or_locked_regular_hours": 0,
+        "rows_one_sided_regular_hours": 0,
+        "rows_with_levels_out_of_order": 0,
+        "rows_with_bad_sizes": 0,
+        "rows_regular_hours_without_level_5": 0,
+        "rows_regular_hours_without_level_10": 0,
+        "share_conservation_gap_bid": 0,
+        "share_conservation_gap_ask": 0
+      }
+    }
+  }
+}

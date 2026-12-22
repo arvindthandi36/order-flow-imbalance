@@ -1,0 +1,301 @@
+{
+  "rule": "Tuesday to Thursday, no FOMC meeting that day, no Item 2.02 (earnings) filing by any of the five companies within one business day",
+  "tickers": [
+    "AAPL",
+    "AMZN",
+    "GOOG",
+    "INTC",
+    "MSFT"
+  ],
+  "days": [
+    {
+      "date": "2019-01-30",
+      "weekday": "Wednesday",
+      "midweek": true,
+      "fed_meetings_that_day": [
+        "January 29-30 Meeting - 2019"
+      ],
+      "earnings_within_one_business_day": [
+        {
+          "ticker": "AAPL",
+          "filed": "2019-01-29"
+        },
+        {
+          "ticker": "AMZN",
+          "filed": "2019-01-31"
+        },
+        {
+          "ticker": "MSFT",
+          "filed": "2019-01-30"
+        }
+      ],
+      "passes": false,
+      "file": "01302019.NASDAQ_ITCH50.gz",
+      "bytes": 4764426091
+    },
+    {
+      "date": "2019-03-27",
+      "weekday": "Wednesday",
+      "midweek": true,
+      "fed_meetings_that_day": [],
+      "earnings_within_one_business_day": [],
+      "passes": true,
+      "file": "03272019.NASDAQ_ITCH50.gz",
+      "bytes": 5510131732
+    },
+    {
+      "date": "2019-07-30",
+      "weekday": "Tuesday",
+      "midweek": true,
+      "fed_meetings_that_day": [
+        "July 30-31 Meeting - 2019"
+      ],
+      "earnings_within_one_business_day": [
+        {
+          "ticker": "AAPL",
+          "filed": "2019-07-30"
+        }
+      ],
+      "passes": false,
+      "file": "07302019.NASDAQ_ITCH50.gz",
+      "bytes": 3662140094
+    },
+    {
+      "date": "2019-08-30",
+      "weekday": "Friday",
+      "midweek": false,
+      "fed_meetings_that_day": [],
+      "earnings_within_one_business_day": [],
+      "passes": false,
+      "file": "08302019.NASDAQ_ITCH50.gz",
+      "bytes": 4075649457
+    },
+    {
+      "date": "2019-10-30",
+      "weekday": "Wednesday",
+      "midweek": true,
+      "fed_meetings_that_day": [
+        "October 29-30 Meeting - 2019"
+      ],
+      "earnings_within_one_business_day": [
+        {
+          "ticker": "AAPL",
+          "filed": "2019-10-30"
+        }
+      ],
+      "passes": false,
+      "file": "10302019.NASDAQ_ITCH50.gz",
+      "bytes": 3872931242
+    },
+    {
+      "date": "2019-12-30",
+      "weekday": "Monday",
+      "midweek": false,
+      "fed_meetings_that_day": [],
+      "earnings_within_one_business_day": [],
+      "passes": false,
+      "file": "12302019.NASDAQ_ITCH50.gz",
+      "bytes": 3524013057
+    },
+    {
+      "date": "2020-01-30",
+      "weekday": "Thursday",
+      "midweek": true,
+      "fed_meetings_that_day": [],
+      "earnings_within_one_business_day": [
+        {
+          "ticker": "AMZN",
+          "filed": "2020-01-30"
+        },
+        {
+          "ticker": "MSFT",
+          "filed": "2020-01-29"
+        }
+      ],
+      "passes": false,
+      "file": "01302020.NASDAQ_ITCH50.gz",
+      "bytes": 5597158940
+    }
+  ],
+  "days_that_pass": [
+    "2019-03-27"
+  ],
+  "chosen": "2019-03-27",
+  "fed_meetings": [
+    {
+      "heading": "January 29-30 Meeting - 2019",
+      "kind": "Meeting",
+      "first_day": "2019-01-29",
+      "last_day": "2019-01-30"
+    },
+    {
+      "heading": "March 19-20 Meeting - 2019",
+      "kind": "Meeting",
+      "first_day": "2019-03-19",
+      "last_day": "2019-03-20"
+    },
+    {
+      "heading": "April/May 30-1 Meeting - 2019",
+      "kind": "Meeting",
+      "first_day": "2019-04-30",
+      "last_day": "2019-05-01"
+    },
+    {
+      "heading": "June 18-19 Meeting - 2019",
+      "kind": "Meeting",
+      "first_day": "2019-06-18",
+      "last_day": "2019-06-19"
+    },
+    {
+      "heading": "July 30-31 Meeting - 2019",
+      "kind": "Meeting",
+      "first_day": "2019-07-30",
+      "last_day": "2019-07-31"
+    },
+    {
+      "heading": "September 17-18 Meeting - 2019",
+      "kind": "Meeting",
+      "first_day": "2019-09-17",
+      "last_day": "2019-09-18"
+    },
+    {
+      "heading": "October 4 (unscheduled) - 2019",
+      "kind": "(unscheduled)",
+      "first_day": "2019-10-04",
+      "last_day": "2019-10-04"
+    },
+    {
+      "heading": "October 29-30 Meeting - 2019",
+      "kind": "Meeting",
+      "first_day": "2019-10-29",
+      "last_day": "2019-10-30"
+    },
+    {
+      "heading": "December 10-11 Meeting - 2019",
+      "kind": "Meeting",
+      "first_day": "2019-12-10",
+      "last_day": "2019-12-11"
+    },
+    {
+      "heading": "January 28-29 Meeting - 2020",
+      "kind": "Meeting",
+      "first_day": "2020-01-28",
+      "last_day": "2020-01-29"
+    },
+    {
+      "heading": "March 2 (unscheduled) Meeting - 2020",
+      "kind": "(unscheduled) Meeting",
+      "first_day": "2020-03-02",
+      "last_day": "2020-03-02"
+    },
+    {
+      "heading": "March 15 (unscheduled) Meeting - 2020",
+      "kind": "(unscheduled) Meeting",
+      "first_day": "2020-03-15",
+      "last_day": "2020-03-15"
+    },
+    {
+      "heading": "March 17-18 (cancelled) Meeting - 2020",
+      "kind": "(cancelled) Meeting",
+      "first_day": "2020-03-17",
+      "last_day": "2020-03-18"
+    },
+    {
+      "heading": "March 19 (notation vote) - 2020",
+      "kind": "(notation vote)",
+      "first_day": "2020-03-19",
+      "last_day": "2020-03-19"
+    },
+    {
+      "heading": "March 23 (notation vote) - 2020",
+      "kind": "(notation vote)",
+      "first_day": "2020-03-23",
+      "last_day": "2020-03-23"
+    },
+    {
+      "heading": "March 31 (notation vote) - 2020",
+      "kind": "(notation vote)",
+      "first_day": "2020-03-31",
+      "last_day": "2020-03-31"
+    },
+    {
+      "heading": "April 28-29 Meeting - 2020",
+      "kind": "Meeting",
+      "first_day": "2020-04-28",
+      "last_day": "2020-04-29"
+    },
+    {
+      "heading": "June 9-10 Meeting - 2020",
+      "kind": "Meeting",
+      "first_day": "2020-06-09",
+      "last_day": "2020-06-10"
+    },
+    {
+      "heading": "July 28-29 Meeting - 2020",
+      "kind": "Meeting",
+      "first_day": "2020-07-28",
+      "last_day": "2020-07-29"
+    },
+    {
+      "heading": "August 27 (notation vote) - 2020",
+      "kind": "(notation vote)",
+      "first_day": "2020-08-27",
+      "last_day": "2020-08-27"
+    },
+    {
+      "heading": "September 15-16 Meeting - 2020",
+      "kind": "Meeting",
+      "first_day": "2020-09-15",
+      "last_day": "2020-09-16"
+    },
+    {
+      "heading": "November 4-5 Meeting - 2020",
+      "kind": "Meeting",
+      "first_day": "2020-11-04",
+      "last_day": "2020-11-05"
+    },
+    {
+      "heading": "December 15-16 Meeting - 2020",
+      "kind": "Meeting",
+      "first_day": "2020-12-15",
+      "last_day": "2020-12-16"
+    }
+  ],
+  "earnings_filings": {
+    "AAPL": [
+      "2019-01-29",
+      "2019-04-30",
+      "2019-07-30",
+      "2019-10-30",
+      "2020-01-28"
+    ],
+    "AMZN": [
+      "2019-01-31",
+      "2019-04-25",
+      "2019-07-25",
+      "2019-10-24",
+      "2020-01-30"
+    ],
+    "GOOG": [
+      "2019-02-04",
+      "2019-04-29",
+      "2019-07-25",
+      "2019-10-28",
+      "2020-02-03"
+    ],
+    "INTC": [
+      "2019-01-24",
+      "2019-04-25",
+      "2019-07-25",
+      "2019-10-24",
+      "2020-01-23"
+    ],
+    "MSFT": [
+      "2019-01-30",
+      "2019-04-24",
+      "2019-07-18",
+      "2019-10-23",
+      "2020-01-29"
+    ]
+  }
+}

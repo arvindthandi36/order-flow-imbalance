@@ -1,0 +1,86 @@
+{
+  "files": {
+    "03272019.NASDAQ_ITCH50.gz": {
+      "bytes": 5510131732,
+      "downloaded_at_utc": "2026-12-22T19:33:44+00:00",
+      "md5": "b8b7512da3f05b5565768d0da78ab36a",
+      "server_last_modified": "Thu, 28 Mar 2019 18:26:55 GMT",
+      "sha256": "7997025b9e09dd6c2ecb0bfa48a856197e6e800711ab67367ee0f2ab724b9ba8",
+      "source_folder": "https://emi.nasdaq.com/ITCH/Nasdaq%20ITCH/",
+      "source_url": "https://emi.nasdaq.com/ITCH/Nasdaq%20ITCH/03272019.NASDAQ_ITCH50.gz",
+      "trade_date": "2019-03-27"
+    },
+    "calendar/fed_meetings_2019.html": {
+      "bytes": 97520,
+      "downloaded_at_utc": "2026-12-22T19:39:38+00:00",
+      "sha256": "2b62ea3ebb090ef9d9cd6949be3829751412051ab59be65c716fe32a4b83cb84",
+      "source_url": "https://www.federalreserve.gov/monetarypolicy/fomchistorical2019.htm"
+    },
+    "calendar/fed_meetings_2020.html": {
+      "bytes": 98731,
+      "downloaded_at_utc": "2026-12-22T19:39:38+00:00",
+      "sha256": "760731082c6a1fc8bfcfd1e7b7019cde128903f2cea74c4d8be07b73785cd9b4",
+      "source_url": "https://www.federalreserve.gov/monetarypolicy/fomchistorical2020.htm"
+    },
+    "calendar/nasdaq_sample_folder.html": {
+      "bytes": 5990,
+      "downloaded_at_utc": "2026-12-22T19:39:38+00:00",
+      "sha256": "990d36cff141922cdf568352a5d64b60d3ba6c476424ff83e0798515f6b2030e",
+      "source_url": "https://emi.nasdaq.com/ITCH/Nasdaq%20ITCH/"
+    },
+    "calendar/sec_AAPL.json": {
+      "bytes": 163517,
+      "downloaded_at_utc": "2026-12-22T19:39:39+00:00",
+      "sha256": "b7cc005b52e4d6955b75f8141117e103fd8dc0bb608ea396e86cf605f0daa5ea",
+      "source_url": "https://data.sec.gov/submissions/CIK0000320193.json"
+    },
+    "calendar/sec_AMZN.json": {
+      "bytes": 159820,
+      "downloaded_at_utc": "2026-12-22T19:39:39+00:00",
+      "sha256": "718793cf61a484505c028d5d5fa3e0ae623a76f8e30f3b1a095fe36d00119d7b",
+      "source_url": "https://data.sec.gov/submissions/CIK0001018724.json"
+    },
+    "calendar/sec_AMZN_CIK0001018724-submissions-001.json": {
+      "bytes": 316232,
+      "downloaded_at_utc": "2026-12-22T19:39:39+00:00",
+      "sha256": "6ffcb5898153ee0284bc4c375f40aa95e78724fb3c797e07320cd1813c36e168",
+      "source_url": "https://data.sec.gov/submissions/CIK0001018724-submissions-001.json"
+    },
+    "calendar/sec_GOOG.json": {
+      "bytes": 151917,
+      "downloaded_at_utc": "2026-12-22T19:39:39+00:00",
+      "sha256": "40dc7622d2545b7a645035f5867aa15d5cf6cd3db45b7961d7a6eb9bf45da9c0",
+      "source_url": "https://data.sec.gov/submissions/CIK0001652044.json"
+    },
+    "calendar/sec_GOOG_CIK0001652044-submissions-001.json": {
+      "bytes": 276200,
+      "downloaded_at_utc": "2026-12-22T19:39:40+00:00",
+      "sha256": "bf50564e193f2bf9bf3745189f1f8a6560345a0bcc1ada573a591eceb4d39eb6",
+      "source_url": "https://data.sec.gov/submissions/CIK0001652044-submissions-001.json"
+    },
+    "calendar/sec_INTC.json": {
+      "bytes": 159519,
+      "downloaded_at_utc": "2026-12-22T19:39:40+00:00",
+      "sha256": "9a17aa0d3a296cc418353bd2a0ccba7f92d4c2bb8e661d7fc32f2301927941e4",
+      "source_url": "https://data.sec.gov/submissions/CIK0000050863.json"
+    },
+    "calendar/sec_INTC_CIK0000050863-submissions-001.json": {
+      "bytes": 313519,
+      "downloaded_at_utc": "2026-12-22T19:39:40+00:00",
+      "sha256": "95d25a577c7cb3e021b1ccaa53c6d3bacb912e2f64f5e49438102526fb20ca90",
+      "source_url": "https://data.sec.gov/submissions/CIK0000050863-submissions-001.json"
+    },
+    "calendar/sec_MSFT.json": {
+      "bytes": 186996,
+      "downloaded_at_utc": "2026-12-22T19:39:41+00:00",
+      "sha256": "79ffac766dceefdf0106ec4152e1b7d401cb804c791cf99c05abe3f59dbf1ff4",
+      "source_url": "https://data.sec.gov/submissions/CIK0000789019.json"
+    },
+    "calendar/sec_MSFT_CIK0000789019-submissions-001.json": {
+      "bytes": 307457,
+      "downloaded_at_utc": "2026-12-22T19:39:41+00:00",
+      "sha256": "cf19bd1241f45ed6bc84799470f2226c1a8d04433f3a0b2f0aa89dcd84fa0ab7",
+      "source_url": "https://data.sec.gov/submissions/CIK0000789019-submissions-001.json"
+    }
+  }
+}
