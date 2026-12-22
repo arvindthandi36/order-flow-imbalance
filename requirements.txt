@@ -1,0 +1,33 @@
+# Exact versions used for every result in this repository (Python 3.14).
+# Install with:  python -m pip install -r requirements.txt && python -m pip install --no-deps -e .
+ast_serialize==0.13.1
+certifi==2026.11.20
+contourpy==1.4.0
+cycler==0.12.1
+fonttools==4.69.1
+formulaic==1.2.2
+iniconfig==2.3.1
+interface_meta==2.0.1
+kiwisolver==1.5.1
+librt==0.17.0
+matplotlib==3.11.2
+mypy==2.5.0
+mypy_extensions==1.2.0
+narwhals==2.31.0
+numpy==2.5.5
+packaging==26.4
+pandas==3.1.2
+pathspec==1.1.1
+patsy==1.0.3
+pillow==13.0.0
+pluggy==1.7.0
+pyarrow==27.0.0
+Pygments==2.21.1
+pyparsing==3.3.4
+pytest==9.2.0
+python-dateutil==4.0.0
+scipy==1.18.1
+statsmodels==0.15.0
+typing_extensions==4.16.0
+tzdata==2026.6
+wrapt==2.5.2
