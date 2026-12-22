@@ -108,3 +108,23 @@ def test_an_event_code_with_no_name_is_refused(stranger: int) -> None:
 def test_only_the_day_rebuilt_from_nasdaqs_file_is_known_to_start_from_an_empty_book() -> None:
     assert STARTS_EMPTY == {"2019-03-27": True, "2012-06-21": False}
     assert set(STARTS_EMPTY) == set(config.DAYS)
+
+
+def test_the_best_levels_can_be_read_without_the_rest(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(config, "PROCESSED_DIR", tmp_path)
+    messages = pd.DataFrame({"time_ns": [1, 2], "event": [1, 1]})
+    book = pd.DataFrame(
+        [[100_200, 5, 100_000, 7, 100_300, 9, 99_900, 11], [100_200, 5, 100_000, 8, 100_300, 9, 99_900, 11]],
+        columns=[
+            "ask_price_1", "ask_size_1", "bid_price_1", "bid_size_1",
+            "ask_price_2", "ask_size_2", "bid_price_2", "bid_size_2",
+        ],  # fmt: skip
+    )
+    save_tables(messages, book, "2012-06-21", "TEST")
+    _, best_only = load_tables("2012-06-21", "TEST", levels=1)
+    assert best_only.columns.tolist() == ["ask_price_1", "ask_size_1", "bid_price_1", "bid_size_1"]
+    assert best_only["bid_size_1"].tolist() == [7, 8]
+    _, everything = load_tables("2012-06-21", "TEST")
+    assert everything.equals(book)
+    with pytest.raises(Exception, match="ask_price_3|not found|No match"):
+        load_tables("2012-06-21", "TEST", levels=3)  # the table has two levels

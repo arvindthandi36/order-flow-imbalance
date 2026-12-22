@@ -11,6 +11,8 @@ from ofi import config
 from ofi.session import (
     analysis_window_ns,
     clock,
+    in_force_at,
+    interval_sums,
     last_row_before,
     regular_hours_ns,
     rows_between,
@@ -83,8 +85,41 @@ def test_last_row_before_finds_the_book_in_force_as_an_instant_begins() -> None:
     assert last_row_before(np.array([], dtype=np.int64), np.array([3])).tolist() == [-1]
 
 
+def test_in_force_at_gives_the_value_set_by_the_last_earlier_row() -> None:
+    times = np.array([5, 9, 9, 12])
+    mids = np.array([100.5, 100.75, 101.0, 99.5])
+    # As 9 begins, the changes stamped 9 have not happened yet. As 10 begins, both have,
+    # and the second of them is the one left standing.
+    result = in_force_at(times, mids, np.array([9, 10, 12, 13, 5, 0]))
+    assert result[:4].tolist() == [100.5, 101.0, 101.0, 99.5]
+    assert np.isnan(result[4:]).all()  # nothing is known before the first row
+    # A value that is itself "not known" is passed on as such.
+    assert np.isnan(in_force_at(times, np.array([np.nan, 1.0, 2.0, 3.0]), np.array([6]))).all()
+    # Whole numbers come back as fractions, so that "not known" can be told apart.
+    assert in_force_at(times, np.array([1, 2, 3, 4]), np.array([13])).tolist() == [4.0]
+    assert np.isnan(in_force_at(np.array([], dtype=np.int64), np.array([]), np.array([3]))).all()
+
+
+def test_interval_sums_add_up_the_rows_inside_each_interval() -> None:
+    times = np.array([5, 7, 7, 9])
+    values = np.array([1, 2, 3, 4])
+    assert interval_sums(times, values, np.array([5, 7, 10])).tolist() == [1, 9]
+    # A row stamped exactly on an edge belongs to the interval that starts there.
+    assert interval_sums(times, values, np.array([0, 5, 9, 20])).tolist() == [0, 6, 4]
+    # Rows outside every interval are left out, and an interval with no rows gives 0.
+    assert interval_sums(times, values, np.array([6, 8])).tolist() == [5]
+    assert interval_sums(times, values, np.array([10, 20, 30])).tolist() == [0, 0]
+    # True and False add up as 1 and 0: this counts rows.
+    assert interval_sums(times, np.array([True, False, True, True]), np.array([0, 8, 10])).tolist() == [2, 1]
+    assert interval_sums(np.array([], dtype=np.int64), np.array([], dtype=np.int64), np.array([0, 10])).tolist() == [0]
+
+
 def test_times_that_run_backwards_are_refused() -> None:
     backwards = np.array([5, 9, 7])
+    with pytest.raises(ValueError, match="not in order"):
+        in_force_at(backwards, np.array([1.0, 2.0, 3.0]), np.array([6]))
+    with pytest.raises(ValueError, match="not in order"):
+        interval_sums(backwards, np.array([1, 2, 3]), np.array([0, 10]))
     with pytest.raises(ValueError, match="not in order"):
         rows_between(backwards, 0, 10)
     with pytest.raises(ValueError, match="not in order"):

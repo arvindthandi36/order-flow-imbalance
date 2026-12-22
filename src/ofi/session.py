@@ -104,6 +104,35 @@ def last_row_before(time_ns: np.ndarray, instants: np.ndarray) -> np.ndarray:
     return result
 
 
+def in_force_at(time_ns: np.ndarray, values: np.ndarray, instants: np.ndarray) -> np.ndarray:
+    """The value in force as each instant begins: that of the last row strictly before it.
+
+    The result is NaN where no row is earlier, because nothing is known yet.
+
+    Example: a mid price of 100.5 set at time 5 and of 101.0 set at time 9 gives
+    100.5 in force at time 9 (the change stamped 9 has not happened as 9 begins)
+    and 101.0 in force at time 10.
+    """
+    row = last_row_before(time_ns, instants)
+    if len(time_ns) == 0:
+        return np.full(len(instants), np.nan)
+    return np.where(row >= 0, np.asarray(values, dtype=float)[np.maximum(row, 0)], np.nan)
+
+
+def interval_sums(time_ns: np.ndarray, values: np.ndarray, edges_ns: np.ndarray) -> np.ndarray:
+    """Add up `values` over the rows whose time falls in each interval [edges[i], edges[i+1]).
+
+    Example: rows at times [5, 7, 7, 9] with values [1, 2, 3, 4] and edges
+    [5, 7, 10] give [1, 9]: the row at 5 is in the first interval, and the two
+    rows at 7 and the row at 9 are in the second.
+    """
+    require_in_time_order(time_ns)
+    first = np.searchsorted(time_ns, edges_ns, side="left")  # the first row at or after each edge
+    running = np.concatenate(([0], np.cumsum(values)))  # the total of the rows before each position
+    result: np.ndarray = running[first[1:]] - running[first[:-1]]
+    return result
+
+
 def time_weighted_means(
     time_ns: np.ndarray, values: np.ndarray, edges_ns: np.ndarray
 ) -> tuple[np.ndarray, np.ndarray]:

@@ -37,6 +37,7 @@ import numpy as np
 import pandas as pd
 
 from ofi import config
+from ofi.build import book_columns
 from ofi.files import write_table
 
 # The columns every day's message table has, in this order.
@@ -80,11 +81,15 @@ def save_tables(messages: pd.DataFrame, book: pd.DataFrame, day: str, ticker: st
         write_table(table, path)
 
 
-def load_tables(day: str, ticker: str) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Read a stock's message table and order book table for one day."""
+def load_tables(day: str, ticker: str, levels: int | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Read a stock's message table and order book table for one day.
+
+    With `levels`, only the best `levels` levels of the order book are read,
+    which is quicker when the deeper ones are not needed.
+    """
     message_path, book_path = table_paths(day, ticker)
     messages = pd.read_parquet(message_path)
-    book = pd.read_parquet(book_path)
+    book = pd.read_parquet(book_path, columns=None if levels is None else book_columns(levels))
     if len(messages) != len(book):
         raise ValueError(f"{message_path} has {len(messages)} rows but {book_path} has {len(book)}")
     return messages, book
