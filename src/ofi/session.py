@@ -11,9 +11,13 @@ on [10:00:00, 15:30:00). The reasons:
   auction the displayed book is not an ordinary continuous market.
 * Before each auction Nasdaq publishes how unbalanced it is. Some of the orders
   sent in those minutes are aimed at the auction.
-* Just after the open the book is thinner and the spread wider than later in
-  the day, so the same order flow moves the price by a different amount.
-  ofi.profile measures this minute by minute (results/session_profile.json).
+* The two ends of the session do not look like the middle. In the first half
+  hour prices move more than later, and spreads are wider for the stocks whose
+  spread is more than one tick. In the last half hour more shares trade and
+  more shares wait at the best prices. The same order flow can therefore move
+  the price by a different amount at the ends of the day. ofi.profile measures
+  each of these minute by minute on both days (results/session_profile.json,
+  figures/session_profile.png).
 * LOBSTER's files begin at 09:30:00, so the book before their first row is
   not known.
 
