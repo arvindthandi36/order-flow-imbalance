@@ -175,11 +175,17 @@ def run(force: bool = False, workers: int | None = None) -> dict[str, Any]:
             )
         add_orders[ticker] = {"named_in_whole_file": named_in_whole_file, "in_stock_file": in_stock_file}
 
+    # Is the day complete? Nasdaq's last message of every day is the System
+    # Event "C" (end of messages). A file cut short would not reach it.
+    events = system_events()
+    if not events or events[-1]["code"] != "C":
+        raise ValueError("the file does not end with the 'end of messages' System Event: it is incomplete")
+
     summary = {
         "source": read_manifest(config.MANIFEST_PATH)["files"].get(config.ITCH_FILENAME),
         "file": split_report,
         "add_orders_cross_check": add_orders,
-        "system_events": system_events(),
+        "system_events": events,
         "book_levels": config.BOOK_LEVELS,
         "stocks": dict(zip(config.TICKERS, reports)),
     }

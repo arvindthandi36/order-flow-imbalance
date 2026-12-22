@@ -114,6 +114,16 @@ def test_pipeline_stops_if_an_order_was_filed_under_another_stock(
         prepare.run(workers=1)
 
 
+def test_pipeline_stops_if_the_day_is_cut_short(tiny_project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Drop the last message (the "end of messages" System Event): the day is incomplete.
+    raw = tiny_project / "raw" / "short.gz"
+    with gzip.open(raw, "wb") as out:
+        out.write(b"".join(itch.frame(message) for message in miniature_day()[:-1]))
+    monkeypatch.setattr(prepare, "fetch_itch_file", lambda: raw)
+    with pytest.raises(ValueError, match="incomplete"):
+        prepare.run(workers=1)
+
+
 def test_finished_stages_are_not_repeated(tiny_project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     first = prepare.run(workers=1)
 
