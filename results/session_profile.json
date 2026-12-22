@@ -1,0 +1,697 @@
+{
+  "regular_hours": [
+    "09:30:00.000000000",
+    "16:00:00.000000000"
+  ],
+  "periods": {
+    "first_part": [
+      "09:30:00.000000000",
+      "10:00:00.000000000"
+    ],
+    "kept": [
+      "10:00:00.000000000",
+      "15:30:00.000000000"
+    ],
+    "last_part": [
+      "15:30:00.000000000",
+      "16:00:00.000000000"
+    ]
+  },
+  "days": {
+    "2019-03-27": {
+      "stocks": {
+        "AAPL": {
+          "first_part": {
+            "from": "09:30:00.000000000",
+            "to": "10:00:00.000000000",
+            "minutes": 30,
+            "seconds_quoted": 1799.999999999367,
+            "spread_ticks": 3.2376683850251142,
+            "depth_shares": 257.30408279102784,
+            "executions": 8827,
+            "shares_executed": 873102,
+            "hidden_executions": 1667,
+            "executions_per_minute": 294.23333333333335,
+            "shares_executed_per_minute": 29103.4,
+            "minutes_with_mid_change_known": 30,
+            "abs_mid_change_ticks_per_minute": 25.833333333333332
+          },
+          "kept": {
+            "from": "10:00:00.000000000",
+            "to": "15:30:00.000000000",
+            "minutes": 330,
+            "seconds_quoted": 19799.999999992517,
+            "spread_ticks": 2.110303379968718,
+            "depth_shares": 275.12213167698127,
+            "executions": 39912,
+            "shares_executed": 3859646,
+            "hidden_executions": 4291,
+            "executions_per_minute": 120.94545454545455,
+            "shares_executed_per_minute": 11695.896969696969,
+            "minutes_with_mid_change_known": 330,
+            "abs_mid_change_ticks_per_minute": 9.73939393939394
+          },
+          "last_part": {
+            "from": "15:30:00.000000000",
+            "to": "16:00:00.000000000",
+            "minutes": 30,
+            "seconds_quoted": 1799.9999999993452,
+            "spread_ticks": 1.4866905478230499,
+            "depth_shares": 411.6312004814858,
+            "executions": 5825,
+            "shares_executed": 619404,
+            "hidden_executions": 875,
+            "executions_per_minute": 194.16666666666666,
+            "shares_executed_per_minute": 20646.8,
+            "minutes_with_mid_change_known": 30,
+            "abs_mid_change_ticks_per_minute": 7.483333333333333
+          },
+          "relative_to_kept": {
+            "first_part": {
+              "spread_ticks": 1.5342193998064428,
+              "depth_shares": 0.935235857699469,
+              "shares_executed_per_minute": 2.4883427132954683,
+              "executions_per_minute": 2.4327771096412105,
+              "abs_mid_change_ticks_per_minute": 2.6524579962663344
+            },
+            "last_part": {
+              "spread_ticks": 0.704491383530404,
+              "depth_shares": 1.49617625442354,
+              "shares_executed_per_minute": 1.7653028282904701,
+              "executions_per_minute": 1.6054068951693725,
+              "abs_mid_change_ticks_per_minute": 0.7683571873055383
+            }
+          }
+        },
+        "AMZN": {
+          "first_part": {
+            "from": "09:30:00.000000000",
+            "to": "10:00:00.000000000",
+            "minutes": 30,
+            "seconds_quoted": 1799.9999999998508,
+            "spread_ticks": 83.16404828967543,
+            "depth_shares": 56.00146133726306,
+            "executions": 2631,
+            "shares_executed": 79686,
+            "hidden_executions": 1012,
+            "executions_per_minute": 87.7,
+            "shares_executed_per_minute": 2656.2,
+            "minutes_with_mid_change_known": 30,
+            "abs_mid_change_ticks_per_minute": 185.76666666666668
+          },
+          "kept": {
+            "from": "10:00:00.000000000",
+            "to": "15:30:00.000000000",
+            "minutes": 330,
+            "seconds_quoted": 19799.999999996322,
+            "spread_ticks": 52.90016594038782,
+            "depth_shares": 48.22237225017766,
+            "executions": 17570,
+            "shares_executed": 492151,
+            "hidden_executions": 8314,
+            "executions_per_minute": 53.24242424242424,
+            "shares_executed_per_minute": 1491.3666666666666,
+            "minutes_with_mid_change_known": 330,
+            "abs_mid_change_ticks_per_minute": 91.2
+          },
+          "last_part": {
+            "from": "15:30:00.000000000",
+            "to": "16:00:00.000000000",
+            "minutes": 30,
+            "seconds_quoted": 1799.9999999994834,
+            "spread_ticks": 37.41277276668737,
+            "depth_shares": 55.89718418929985,
+            "executions": 2573,
+            "shares_executed": 81756,
+            "hidden_executions": 1545,
+            "executions_per_minute": 85.76666666666667,
+            "shares_executed_per_minute": 2725.2,
+            "minutes_with_mid_change_known": 30,
+            "abs_mid_change_ticks_per_minute": 78.21666666666667
+          },
+          "relative_to_kept": {
+            "first_part": {
+              "spread_ticks": 1.5720942800707165,
+              "depth_shares": 1.16131701374473,
+              "shares_executed_per_minute": 1.781050937618739,
+              "executions_per_minute": 1.6471826977803075,
+              "abs_mid_change_ticks_per_minute": 2.0369152046783627
+            },
+            "last_part": {
+              "spread_ticks": 0.707233561589336,
+              "depth_shares": 1.1591545911367707,
+              "shares_executed_per_minute": 1.8273172258107775,
+              "executions_per_minute": 1.6108708025042686,
+              "abs_mid_change_ticks_per_minute": 0.8576388888888888
+            }
+          }
+        },
+        "GOOG": {
+          "first_part": {
+            "from": "09:30:00.000000000",
+            "to": "10:00:00.000000000",
+            "minutes": 30,
+            "seconds_quoted": 1799.9999999995089,
+            "spread_ticks": 88.03989411797086,
+            "depth_shares": 82.90698149072057,
+            "executions": 985,
+            "shares_executed": 35655,
+            "hidden_executions": 257,
+            "executions_per_minute": 32.833333333333336,
+            "shares_executed_per_minute": 1188.5,
+            "minutes_with_mid_change_known": 30,
+            "abs_mid_change_ticks_per_minute": 90.66666666666667
+          },
+          "kept": {
+            "from": "10:00:00.000000000",
+            "to": "15:30:00.000000000",
+            "minutes": 330,
+            "seconds_quoted": 19799.999999998938,
+            "spread_ticks": 63.134581203680824,
+            "depth_shares": 63.960160852542565,
+            "executions": 7162,
+            "shares_executed": 201988,
+            "hidden_executions": 3264,
+            "executions_per_minute": 21.703030303030303,
+            "shares_executed_per_minute": 612.0848484848485,
+            "minutes_with_mid_change_known": 330,
+            "abs_mid_change_ticks_per_minute": 60.24848484848485
+          },
+          "last_part": {
+            "from": "15:30:00.000000000",
+            "to": "16:00:00.000000000",
+            "minutes": 30,
+            "seconds_quoted": 1799.999999999105,
+            "spread_ticks": 41.81446801860309,
+            "depth_shares": 72.31344113938484,
+            "executions": 1206,
+            "shares_executed": 34621,
+            "hidden_executions": 598,
+            "executions_per_minute": 40.2,
+            "shares_executed_per_minute": 1154.0333333333333,
+            "minutes_with_mid_change_known": 30,
+            "abs_mid_change_ticks_per_minute": 46.916666666666664
+          },
+          "relative_to_kept": {
+            "first_part": {
+              "spread_ticks": 1.3944797358192982,
+              "depth_shares": 1.2962284707485194,
+              "shares_executed_per_minute": 1.941724260847179,
+              "executions_per_minute": 1.5128455738620499,
+              "abs_mid_change_ticks_per_minute": 1.5048787848305
+            },
+            "last_part": {
+              "spread_ticks": 0.6623068882599201,
+              "depth_shares": 1.1306013020527013,
+              "shares_executed_per_minute": 1.885413984989207,
+              "executions_per_minute": 1.8522759005864284,
+              "abs_mid_change_ticks_per_minute": 0.7787194447238708
+            }
+          }
+        },
+        "INTC": {
+          "first_part": {
+            "from": "09:30:00.000000000",
+            "to": "10:00:00.000000000",
+            "minutes": 30,
+            "seconds_quoted": 1799.999999999187,
+            "spread_ticks": 1.0302332722516727,
+            "depth_shares": 1415.7725020783143,
+            "executions": 4662,
+            "shares_executed": 708877,
+            "hidden_executions": 344,
+            "executions_per_minute": 155.4,
+            "shares_executed_per_minute": 23629.233333333334,
+            "minutes_with_mid_change_known": 30,
+            "abs_mid_change_ticks_per_minute": 5.0
+          },
+          "kept": {
+            "from": "10:00:00.000000000",
+            "to": "15:30:00.000000000",
+            "minutes": 330,
+            "seconds_quoted": 19799.99999999562,
+            "spread_ticks": 1.0017924270938448,
+            "depth_shares": 1683.72645041033,
+            "executions": 18234,
+            "shares_executed": 2602040,
+            "hidden_executions": 1545,
+            "executions_per_minute": 55.25454545454546,
+            "shares_executed_per_minute": 7884.969696969697,
+            "minutes_with_mid_change_known": 330,
+            "abs_mid_change_ticks_per_minute": 2.1515151515151514
+          },
+          "last_part": {
+            "from": "15:30:00.000000000",
+            "to": "16:00:00.000000000",
+            "minutes": 30,
+            "seconds_quoted": 1800.0000000000946,
+            "spread_ticks": 1.0001867704105867,
+            "depth_shares": 3175.9386838982696,
+            "executions": 3039,
+            "shares_executed": 522091,
+            "hidden_executions": 252,
+            "executions_per_minute": 101.3,
+            "shares_executed_per_minute": 17403.033333333333,
+            "minutes_with_mid_change_known": 30,
+            "abs_mid_change_ticks_per_minute": 1.65
+          },
+          "relative_to_kept": {
+            "first_part": {
+              "spread_ticks": 1.0283899582275078,
+              "depth_shares": 0.8408566021715022,
+              "shares_executed_per_minute": 2.99674370878234,
+              "executions_per_minute": 2.8124383020730503,
+              "abs_mid_change_ticks_per_minute": 2.323943661971831
+            },
+            "last_part": {
+              "spread_ticks": 0.9983972161898688,
+              "depth_shares": 1.8862557413196677,
+              "shares_executed_per_minute": 2.2071148022320948,
+              "executions_per_minute": 1.8333333333333333,
+              "abs_mid_change_ticks_per_minute": 0.7669014084507042
+            }
+          }
+        },
+        "MSFT": {
+          "first_part": {
+            "from": "09:30:00.000000000",
+            "to": "10:00:00.000000000",
+            "minutes": 30,
+            "seconds_quoted": 1799.999999999316,
+            "spread_ticks": 1.2914525220072044,
+            "depth_shares": 524.4517409921058,
+            "executions": 6366,
+            "shares_executed": 653394,
+            "hidden_executions": 499,
+            "executions_per_minute": 212.2,
+            "shares_executed_per_minute": 21779.8,
+            "minutes_with_mid_change_known": 30,
+            "abs_mid_change_ticks_per_minute": 8.283333333333333
+          },
+          "kept": {
+            "from": "10:00:00.000000000",
+            "to": "15:30:00.000000000",
+            "minutes": 330,
+            "seconds_quoted": 19799.999999993903,
+            "spread_ticks": 1.105137243321167,
+            "depth_shares": 600.5149992819979,
+            "executions": 38143,
+            "shares_executed": 3992299,
+            "hidden_executions": 3764,
+            "executions_per_minute": 115.58484848484848,
+            "shares_executed_per_minute": 12097.875757575757,
+            "minutes_with_mid_change_known": 330,
+            "abs_mid_change_ticks_per_minute": 5.0181818181818185
+          },
+          "last_part": {
+            "from": "15:30:00.000000000",
+            "to": "16:00:00.000000000",
+            "minutes": 30,
+            "seconds_quoted": 1799.9999999989814,
+            "spread_ticks": 1.0678722734734665,
+            "depth_shares": 784.460964825142,
+            "executions": 5624,
+            "shares_executed": 587013,
+            "hidden_executions": 456,
+            "executions_per_minute": 187.46666666666667,
+            "shares_executed_per_minute": 19567.1,
+            "minutes_with_mid_change_known": 30,
+            "abs_mid_change_ticks_per_minute": 4.166666666666667
+          },
+          "relative_to_kept": {
+            "first_part": {
+              "spread_ticks": 1.1685901726794776,
+              "depth_shares": 0.8733366220979714,
+              "shares_executed_per_minute": 1.8002995266637094,
+              "executions_per_minute": 1.8358807644915187,
+              "abs_mid_change_ticks_per_minute": 1.6506642512077294
+            },
+            "last_part": {
+              "spread_ticks": 0.9662802334525333,
+              "depth_shares": 1.3063136903542425,
+              "shares_executed_per_minute": 1.6173996486736089,
+              "executions_per_minute": 1.621896547203943,
+              "abs_mid_change_ticks_per_minute": 0.8303140096618358
+            }
+          }
+        }
+      },
+      "median_across_stocks_relative_to_kept": {
+        "first_part": {
+          "spread_ticks": 1.3944797358192982,
+          "depth_shares": 0.935235857699469,
+          "shares_executed_per_minute": 1.941724260847179,
+          "executions_per_minute": 1.8358807644915187,
+          "abs_mid_change_ticks_per_minute": 2.0369152046783627
+        },
+        "last_part": {
+          "spread_ticks": 0.707233561589336,
+          "depth_shares": 1.3063136903542425,
+          "shares_executed_per_minute": 1.8273172258107775,
+          "executions_per_minute": 1.621896547203943,
+          "abs_mid_change_ticks_per_minute": 0.7787194447238708
+        }
+      }
+    },
+    "2012-06-21": {
+      "stocks": {
+        "AAPL": {
+          "first_part": {
+            "from": "09:30:00.000000000",
+            "to": "10:00:00.000000000",
+            "minutes": 30,
+            "seconds_quoted": 1799.9957588239938,
+            "spread_ticks": 21.56845845717421,
+            "depth_shares": 145.28324383581753,
+            "executions": 2079,
+            "shares_executed": 177888,
+            "hidden_executions": 1123,
+            "executions_per_minute": 69.3,
+            "shares_executed_per_minute": 5929.6,
+            "minutes_with_mid_change_known": 29,
+            "abs_mid_change_ticks_per_minute": 40.60344827586207
+          },
+          "kept": {
+            "from": "10:00:00.000000000",
+            "to": "15:30:00.000000000",
+            "minutes": 330,
+            "seconds_quoted": 19799.999999999265,
+            "spread_ticks": 15.095484747823862,
+            "depth_shares": 151.0707486794329,
+            "executions": 15511,
+            "shares_executed": 1220141,
+            "hidden_executions": 8226,
+            "executions_per_minute": 47.0030303030303,
+            "shares_executed_per_minute": 3697.39696969697,
+            "minutes_with_mid_change_known": 330,
+            "abs_mid_change_ticks_per_minute": 19.042424242424243
+          },
+          "last_part": {
+            "from": "15:30:00.000000000",
+            "to": "16:00:00.000000000",
+            "minutes": 30,
+            "seconds_quoted": 1800.0000000001855,
+            "spread_ticks": 9.128934907621423,
+            "depth_shares": 191.70767188172906,
+            "executions": 6068,
+            "shares_executed": 447935,
+            "hidden_executions": 1983,
+            "executions_per_minute": 202.26666666666668,
+            "shares_executed_per_minute": 14931.166666666666,
+            "minutes_with_mid_change_known": 30,
+            "abs_mid_change_ticks_per_minute": 19.366666666666667
+          },
+          "relative_to_kept": {
+            "first_part": {
+              "spread_ticks": 1.4288019773782674,
+              "depth_shares": 0.9616901028544165,
+              "shares_executed_per_minute": 1.6037228484248953,
+              "executions_per_minute": 1.4743730255947392,
+              "abs_mid_change_ticks_per_minute": 2.132262560635659
+            },
+            "last_part": {
+              "spread_ticks": 0.6047460588463337,
+              "depth_shares": 1.2689926644139848,
+              "shares_executed_per_minute": 4.038291476149068,
+              "executions_per_minute": 4.303268648056219,
+              "abs_mid_change_ticks_per_minute": 1.0170273711012094
+            }
+          }
+        },
+        "AMZN": {
+          "first_part": {
+            "from": "09:30:00.000000000",
+            "to": "10:00:00.000000000",
+            "minutes": 30,
+            "seconds_quoted": 1799.9825403829984,
+            "spread_ticks": 21.52129610246129,
+            "depth_shares": 158.32705586519174,
+            "executions": 650,
+            "shares_executed": 48155,
+            "hidden_executions": 302,
+            "executions_per_minute": 21.666666666666668,
+            "shares_executed_per_minute": 1605.1666666666667,
+            "minutes_with_mid_change_known": 29,
+            "abs_mid_change_ticks_per_minute": 16.53448275862069
+          },
+          "kept": {
+            "from": "10:00:00.000000000",
+            "to": "15:30:00.000000000",
+            "minutes": 330,
+            "seconds_quoted": 19800.0,
+            "spread_ticks": 12.427017633710758,
+            "depth_shares": 178.75004258275715,
+            "executions": 6453,
+            "shares_executed": 436830,
+            "hidden_executions": 1613,
+            "executions_per_minute": 19.554545454545455,
+            "shares_executed_per_minute": 1323.7272727272727,
+            "minutes_with_mid_change_known": 330,
+            "abs_mid_change_ticks_per_minute": 11.368181818181819
+          },
+          "last_part": {
+            "from": "15:30:00.000000000",
+            "to": "16:00:00.000000000",
+            "minutes": 30,
+            "seconds_quoted": 1799.9999999998763,
+            "spread_ticks": 8.812118253734846,
+            "depth_shares": 197.21074385412462,
+            "executions": 1871,
+            "shares_executed": 128263,
+            "hidden_executions": 530,
+            "executions_per_minute": 62.36666666666667,
+            "shares_executed_per_minute": 4275.433333333333,
+            "minutes_with_mid_change_known": 30,
+            "abs_mid_change_ticks_per_minute": 9.266666666666667
+          },
+          "relative_to_kept": {
+            "first_part": {
+              "spread_ticks": 1.7318150449936187,
+              "depth_shares": 0.8857455560710704,
+              "shares_executed_per_minute": 1.21261131332555,
+              "executions_per_minute": 1.1080117774678444,
+              "abs_mid_change_ticks_per_minute": 1.4544527016779494
+            },
+            "last_part": {
+              "spread_ticks": 0.7091096603766154,
+              "depth_shares": 1.1032766258660922,
+              "shares_executed_per_minute": 3.229844561957741,
+              "executions_per_minute": 3.189369285603595,
+              "abs_mid_change_ticks_per_minute": 0.8151406104224976
+            }
+          }
+        },
+        "GOOG": {
+          "first_part": {
+            "from": "09:30:00.000000000",
+            "to": "10:00:00.000000000",
+            "minutes": 30,
+            "seconds_quoted": 1799.9848949260054,
+            "spread_ticks": 51.081931099790076,
+            "depth_shares": 143.21054097843685,
+            "executions": 395,
+            "shares_executed": 29404,
+            "hidden_executions": 359,
+            "executions_per_minute": 13.166666666666666,
+            "shares_executed_per_minute": 980.1333333333333,
+            "minutes_with_mid_change_known": 29,
+            "abs_mid_change_ticks_per_minute": 33.55172413793103
+          },
+          "kept": {
+            "from": "10:00:00.000000000",
+            "to": "15:30:00.000000000",
+            "minutes": 330,
+            "seconds_quoted": 19799.99999999992,
+            "spread_ticks": 25.859092775645486,
+            "depth_shares": 151.6461756666273,
+            "executions": 5154,
+            "shares_executed": 325700,
+            "hidden_executions": 2525,
+            "executions_per_minute": 15.618181818181819,
+            "shares_executed_per_minute": 986.969696969697,
+            "minutes_with_mid_change_known": 330,
+            "abs_mid_change_ticks_per_minute": 18.759090909090908
+          },
+          "last_part": {
+            "from": "15:30:00.000000000",
+            "to": "16:00:00.000000000",
+            "minutes": 30,
+            "seconds_quoted": 1799.9999999998545,
+            "spread_ticks": 19.758544871819108,
+            "depth_shares": 225.49750593570695,
+            "executions": 2216,
+            "shares_executed": 137405,
+            "hidden_executions": 1029,
+            "executions_per_minute": 73.86666666666666,
+            "shares_executed_per_minute": 4580.166666666667,
+            "minutes_with_mid_change_known": 30,
+            "abs_mid_change_ticks_per_minute": 25.483333333333334
+          },
+          "relative_to_kept": {
+            "first_part": {
+              "spread_ticks": 1.9753953297193731,
+              "depth_shares": 0.9443729151024883,
+              "shares_executed_per_minute": 0.9930733804114216,
+              "executions_per_minute": 0.8430345362824989,
+              "abs_mid_change_ticks_per_minute": 1.7885581076677557
+            },
+            "last_part": {
+              "spread_ticks": 0.7640849987756735,
+              "depth_shares": 1.4869976439856378,
+              "shares_executed_per_minute": 4.640635554190974,
+              "executions_per_minute": 4.7295304617772596,
+              "abs_mid_change_ticks_per_minute": 1.3584524674905099
+            }
+          }
+        },
+        "INTC": {
+          "first_part": {
+            "from": "09:30:00.000000000",
+            "to": "10:00:00.000000000",
+            "minutes": 30,
+            "seconds_quoted": 1799.9942572720047,
+            "spread_ticks": 1.042366216476472,
+            "depth_shares": 5076.321610906102,
+            "executions": 4000,
+            "shares_executed": 999727,
+            "hidden_executions": 232,
+            "executions_per_minute": 133.33333333333334,
+            "shares_executed_per_minute": 33324.23333333333,
+            "minutes_with_mid_change_known": 29,
+            "abs_mid_change_ticks_per_minute": 2.896551724137931
+          },
+          "kept": {
+            "from": "10:00:00.000000000",
+            "to": "15:30:00.000000000",
+            "minutes": 330,
+            "seconds_quoted": 19799.999999998778,
+            "spread_ticks": 1.0100346332578045,
+            "depth_shares": 13625.087610856735,
+            "executions": 19380,
+            "shares_executed": 6109305,
+            "hidden_executions": 2142,
+            "executions_per_minute": 58.72727272727273,
+            "shares_executed_per_minute": 18513.045454545456,
+            "minutes_with_mid_change_known": 330,
+            "abs_mid_change_ticks_per_minute": 1.087878787878788
+          },
+          "last_part": {
+            "from": "15:30:00.000000000",
+            "to": "16:00:00.000000000",
+            "minutes": 30,
+            "seconds_quoted": 1800.0000000000873,
+            "spread_ticks": 1.0117072703331071,
+            "depth_shares": 27289.50935604218,
+            "executions": 5544,
+            "shares_executed": 2266144,
+            "hidden_executions": 1185,
+            "executions_per_minute": 184.8,
+            "shares_executed_per_minute": 75538.13333333333,
+            "minutes_with_mid_change_known": 30,
+            "abs_mid_change_ticks_per_minute": 1.7666666666666666
+          },
+          "relative_to_kept": {
+            "first_part": {
+              "spread_ticks": 1.0320103708863764,
+              "depth_shares": 0.37257166749233894,
+              "shares_executed_per_minute": 1.800040593815499,
+              "executions_per_minute": 2.2703818369453046,
+              "abs_mid_change_ticks_per_minute": 2.662568437229853
+            },
+            "last_part": {
+              "spread_ticks": 1.0016560195266846,
+              "depth_shares": 2.0028868903784054,
+              "shares_executed_per_minute": 4.08026510380477,
+              "executions_per_minute": 3.1467492260061922,
+              "abs_mid_change_ticks_per_minute": 1.6239554317548746
+            }
+          }
+        },
+        "MSFT": {
+          "first_part": {
+            "from": "09:30:00.000000000",
+            "to": "10:00:00.000000000",
+            "minutes": 30,
+            "seconds_quoted": 1799.9860058800075,
+            "spread_ticks": 1.0369691568126687,
+            "depth_shares": 5530.018974574344,
+            "executions": 3391,
+            "shares_executed": 922242,
+            "hidden_executions": 327,
+            "executions_per_minute": 113.03333333333333,
+            "shares_executed_per_minute": 30741.4,
+            "minutes_with_mid_change_known": 29,
+            "abs_mid_change_ticks_per_minute": 2.086206896551724
+          },
+          "kept": {
+            "from": "10:00:00.000000000",
+            "to": "15:30:00.000000000",
+            "minutes": 330,
+            "seconds_quoted": 19799.99999999924,
+            "spread_ticks": 1.007746371744842,
+            "depth_shares": 11190.299798841068,
+            "executions": 20289,
+            "shares_executed": 6544865,
+            "hidden_executions": 2243,
+            "executions_per_minute": 61.481818181818184,
+            "shares_executed_per_minute": 19832.924242424244,
+            "minutes_with_mid_change_known": 330,
+            "abs_mid_change_ticks_per_minute": 1.3303030303030303
+          },
+          "last_part": {
+            "from": "15:30:00.000000000",
+            "to": "16:00:00.000000000",
+            "minutes": 30,
+            "seconds_quoted": 1799.999999998894,
+            "spread_ticks": 1.0129537513327138,
+            "depth_shares": 21631.132641641525,
+            "executions": 6118,
+            "shares_executed": 2420562,
+            "hidden_executions": 1046,
+            "executions_per_minute": 203.93333333333334,
+            "shares_executed_per_minute": 80685.4,
+            "minutes_with_mid_change_known": 30,
+            "abs_mid_change_ticks_per_minute": 1.6
+          },
+          "relative_to_kept": {
+            "first_part": {
+              "spread_ticks": 1.028998154582516,
+              "depth_shares": 0.49417969795117234,
+              "shares_executed_per_minute": 1.5500185259741797,
+              "executions_per_minute": 1.8384839075361032,
+              "abs_mid_change_ticks_per_minute": 1.5682193072028907
+            },
+            "last_part": {
+              "spread_ticks": 1.0051673513632755,
+              "depth_shares": 1.9330253014205903,
+              "shares_executed_per_minute": 4.068255342165193,
+              "executions_per_minute": 3.316969786583863,
+              "abs_mid_change_ticks_per_minute": 1.202733485193622
+            }
+          }
+        }
+      },
+      "median_across_stocks_relative_to_kept": {
+        "first_part": {
+          "spread_ticks": 1.4288019773782674,
+          "depth_shares": 0.8857455560710704,
+          "shares_executed_per_minute": 1.5500185259741797,
+          "executions_per_minute": 1.4743730255947392,
+          "abs_mid_change_ticks_per_minute": 1.7885581076677557
+        },
+        "last_part": {
+          "spread_ticks": 0.7640849987756735,
+          "depth_shares": 1.4869976439856378,
+          "shares_executed_per_minute": 4.068255342165193,
+          "executions_per_minute": 3.316969786583863,
+          "abs_mid_change_ticks_per_minute": 1.202733485193622
+        }
+      }
+    }
+  },
+  "figure": {
+    "file": "session_profile.png",
+    "step_minutes": 10,
+    "values_of_zero_not_drawn": 0
+  }
+}
