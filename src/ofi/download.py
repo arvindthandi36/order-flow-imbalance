@@ -170,6 +170,30 @@ def read_manifest(path: Path) -> dict[str, Any]:
     return {"files": {}}
 
 
+def fetch_small_file(url: str, dest: Path, manifest_path: Path, name: str) -> bytes:
+    """Return the contents of a small file, downloading it on first use.
+
+    The file is kept at `dest`, and the download is recorded in the manifest
+    under `name` with its source link, time, size and SHA-256 fingerprint.
+    """
+    if dest.exists():
+        return dest.read_bytes()
+    with _open(url) as response:
+        content: bytes = response.read()
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(content)
+    manifest = read_manifest(manifest_path)
+    manifest["files"][name] = {
+        "source_url": url,
+        "downloaded_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "bytes": len(content),
+        "sha256": hashlib.sha256(content).hexdigest(),
+    }
+    manifest_path.parent.mkdir(parents=True, exist_ok=True)
+    manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+    return content
+
+
 def fetch_itch_file() -> Path:
     """Make sure the study day's ITCH file is on disk, verified and recorded.
 
@@ -198,6 +222,7 @@ def fetch_itch_file() -> Path:
             f"expected {recorded['sha256']}, got {digests['sha256']}"
         )
     if recorded is None:
+        manifest = read_manifest(config.MANIFEST_PATH)  # read again: it may have gained entries
         manifest["files"][config.ITCH_FILENAME] = {
             "source_url": config.ITCH_URL,
             "source_folder": config.ITCH_FOLDER_URL,
@@ -209,7 +234,7 @@ def fetch_itch_file() -> Path:
             "server_last_modified": last_modified,
         }
         config.MANIFEST_PATH.parent.mkdir(parents=True, exist_ok=True)
-        config.MANIFEST_PATH.write_text(json.dumps(manifest, indent=2) + "\n")
+        config.MANIFEST_PATH.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
     print(f"{dest.name}: {total_bytes:,} bytes, sha256 {digests['sha256']}", flush=True)
     return dest
 

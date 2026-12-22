@@ -31,6 +31,7 @@ BOOK_LEVELS: int = 10
 # by code and is git-ignored; the manifest, results and figures are committed.
 REPO_ROOT: Path = Path(__file__).resolve().parents[2]
 RAW_DIR: Path = REPO_ROOT / "data" / "raw" / "itch"
+CALENDAR_DIR: Path = REPO_ROOT / "data" / "raw" / "calendar"
 INTERIM_DIR: Path = REPO_ROOT / "data" / "interim"
 PROCESSED_DIR: Path = REPO_ROOT / "data" / "processed"
 MANIFEST_PATH: Path = REPO_ROOT / "data" / "manifest.json"
