@@ -13,11 +13,21 @@ from ofi import itch
 NINE_THIRTY_NS = 34_200 * 10**9  # 09:30:00 as nanoseconds after midnight
 
 
-def test_layout_sizes_match_the_specification() -> None:
-    # Every layout this project decodes must be exactly as long as the
-    # specification says that message type is.
+# The length in bytes of every message type, typed in here from the field
+# tables of the ITCH 5.0 specification, so that the module's own table is
+# checked against something written outside it.
+SPEC_LENGTHS: dict[str, int] = {
+    "S": 12, "R": 39, "H": 25, "Y": 20, "L": 26, "V": 35, "W": 12, "K": 28, "J": 35, "h": 21,
+    "A": 36, "F": 40, "E": 31, "C": 36, "X": 23, "D": 19, "U": 35, "P": 44, "Q": 40, "B": 19,
+    "I": 50, "N": 20, "O": 48,
+}  # fmt: skip
+
+
+def test_message_lengths_are_those_of_the_specification() -> None:
+    assert {kind.decode("ascii"): length for kind, length in itch.MESSAGE_LENGTHS.items()} == SPEC_LENGTHS
+    # Every layout this project decodes is exactly as long as its message type.
     for kind, layout in itch.LAYOUTS.items():
-        assert layout.size == itch.MESSAGE_LENGTHS[kind], kind
+        assert layout.size == SPEC_LENGTHS[kind.decode("ascii")], kind
 
 
 def test_decode_an_add_order_written_out_byte_by_byte() -> None:
@@ -49,6 +59,190 @@ def test_decode_an_add_order_written_out_byte_by_byte() -> None:
     assert shares == 300
     assert itch.symbol(stock) == "AAPL"
     assert price == 1_884_700
+
+
+# One message of every other type the project decodes. Like the Add Order above,
+# each was put together field by field from the specification's field tables,
+# without the layouts under test: two hexadecimal digits are one byte, so a
+# 4-byte field is 8 digits. After each message come the values it must decode
+# to, in field order, with the timestamp already turned into nanoseconds.
+SPEC_EXAMPLES: dict[bytes, tuple[bytes, tuple[object, ...]]] = {
+    itch.SYSTEM_EVENT: (
+        bytes.fromhex(
+            "53"  # message type "S" (System Event)
+            "0000"  # stock locate 0: the message is about the whole market
+            "0000"  # tracking number 0
+            "1f1aced9f000"  # timestamp 34,200,000,000,000 ns = 09:30:00
+            "51"  # event code "Q" (start of market hours)
+        ),
+        (b"S", 0, 0, NINE_THIRTY_NS, b"Q"),
+    ),
+    itch.STOCK_DIRECTORY: (
+        bytes.fromhex(
+            "52"  # message type "R" (Stock Directory)
+            "000d"  # stock locate 13
+            "0000"  # tracking number 0
+            "0a3497b81200"  # timestamp 11,221,000,000,000 ns = 03:07:01
+            "4141504c20202020"  # stock "AAPL" padded with spaces to 8 characters
+            "51"  # market category "Q"
+            "4e"  # financial status indicator "N"
+            "00000064"  # round lot size 100
+            "4e"  # round lots only "N"
+            "43"  # issue classification "C"
+            "5a20"  # issue sub-type "Z "
+            "50"  # authenticity "P"
+            "4e"  # short sale threshold indicator "N"
+            "4e"  # IPO flag "N"
+            "31"  # LULD reference price tier "1"
+            "4e"  # ETP flag "N"
+            "00000003"  # ETP leverage factor 3
+            "59"  # inverse indicator "Y"
+        ),
+        (b"R", 13, 0, 11_221 * 10**9, b"AAPL    ", b"Q", b"N", 100, b"N", b"C", b"Z ", b"P", b"N", b"N", b"1",
+         b"N", 3, b"Y"),
+    ),
+    itch.TRADING_ACTION: (
+        bytes.fromhex(
+            "48"  # message type "H" (Stock Trading Action)
+            "000d"  # stock locate 13
+            "0000"  # tracking number 0
+            "0a3497b81200"  # timestamp 11,221,000,000,000 ns = 03:07:01
+            "4141504c20202020"  # stock "AAPL"
+            "54"  # trading state "T" (trading)
+            "20"  # reserved
+            "4c554450"  # reason "LUDP"
+        ),
+        (b"H", 13, 0, 11_221 * 10**9, b"AAPL    ", b"T", b" ", b"LUDP"),
+    ),
+    itch.ADD_ORDER_MPID: (
+        bytes.fromhex(
+            "46"  # message type "F" (Add Order with attribution)
+            "146b"  # stock locate 5,227
+            "0000"  # tracking number 0
+            "1f1aced9f000"  # timestamp 09:30:00
+            "000000003ade68b1"  # order reference number 987,654,321
+            "53"  # buy/sell indicator "S" (sell)
+            "000000c8"  # shares 200
+            "4d53465420202020"  # stock "MSFT"
+            "0011d154"  # price 1,167,700 = $116.77
+            "4e495445"  # attribution "NITE"
+        ),
+        (b"F", 5_227, 0, NINE_THIRTY_NS, 987_654_321, b"S", 200, b"MSFT    ", 1_167_700, b"NITE"),
+    ),
+    itch.ORDER_EXECUTED: (
+        bytes.fromhex(
+            "45"  # message type "E" (Order Executed)
+            "000e"  # stock locate 14
+            "0000"  # tracking number 0
+            "1f1aced9f000"  # timestamp 09:30:00
+            "00000000075bcd15"  # order reference number 123,456,789
+            "00000096"  # executed shares 150
+            "000000000084db98"  # match number 8,706,968
+        ),
+        (b"E", 14, 0, NINE_THIRTY_NS, 123_456_789, 150, 8_706_968),
+    ),
+    itch.ORDER_EXECUTED_WITH_PRICE: (
+        bytes.fromhex(
+            "43"  # message type "C" (Order Executed With Price)
+            "000e"  # stock locate 14
+            "0000"  # tracking number 0
+            "1f1aced9f000"  # timestamp 09:30:00
+            "00000000075bcd15"  # order reference number 123,456,789
+            "00000032"  # executed shares 50
+            "000000000005359d"  # match number 341,405
+            "4e"  # printable "N"
+            "001ccd0c"  # execution price 1,887,500 = $188.75
+        ),
+        (b"C", 14, 0, NINE_THIRTY_NS, 123_456_789, 50, 341_405, b"N", 1_887_500),
+    ),
+    itch.ORDER_CANCEL: (
+        bytes.fromhex(
+            "58"  # message type "X" (Order Cancel)
+            "000e"  # stock locate 14
+            "0000"  # tracking number 0
+            "1f1aced9f000"  # timestamp 09:30:00
+            "000000000000d903"  # order reference number 55,555
+            "00000028"  # cancelled shares 40
+        ),
+        (b"X", 14, 0, NINE_THIRTY_NS, 55_555, 40),
+    ),
+    itch.ORDER_DELETE: (
+        bytes.fromhex(
+            "44"  # message type "D" (Order Delete)
+            "000e"  # stock locate 14
+            "0000"  # tracking number 0
+            "1f1aced9f000"  # timestamp 09:30:00
+            "0000000000012fd1"  # order reference number 77,777
+        ),
+        (b"D", 14, 0, NINE_THIRTY_NS, 77_777),
+    ),
+    itch.ORDER_REPLACE: (
+        bytes.fromhex(
+            "55"  # message type "U" (Order Replace)
+            "000e"  # stock locate 14
+            "0000"  # tracking number 0
+            "1f1aced9f000"  # timestamp 09:30:00
+            "00000000000f4241"  # original order reference number 1,000,001
+            "00000000000f4242"  # new order reference number 1,000,002
+            "00000050"  # shares 80
+            "000186a0"  # price 100,000 = $10.00
+        ),
+        (b"U", 14, 0, NINE_THIRTY_NS, 1_000_001, 1_000_002, 80, 100_000),
+    ),
+    itch.TRADE: (
+        bytes.fromhex(
+            "50"  # message type "P" (Trade, non-cross)
+            "1027"  # stock locate 4,135
+            "0000"  # tracking number 0
+            "1f1aced9f000"  # timestamp 09:30:00
+            "0000000000000000"  # order reference number 0
+            "42"  # buy/sell indicator "B"
+            "0000001e"  # shares 30
+            "494e544320202020"  # stock "INTC"
+            "00081c90"  # price 531,600 = $53.16
+            "000000000003e135"  # match number 254,261
+        ),
+        (b"P", 4_135, 0, NINE_THIRTY_NS, 0, b"B", 30, b"INTC    ", 531_600, 254_261),
+    ),
+    itch.CROSS_TRADE: (
+        bytes.fromhex(
+            "51"  # message type "Q" (Cross Trade)
+            "000e"  # stock locate 14
+            "0000"  # tracking number 0
+            "34630b8a0000"  # timestamp 57,600,000,000,000 ns = 16:00:00
+            "000000000021afeb"  # shares 2,207,723 (8 bytes here, not 4 as in the other messages)
+            "4141504c20202020"  # stock "AAPL"
+            "001cc21c"  # cross price 1,884,700 = $188.47
+            "000000000084db98"  # match number 8,706,968
+            "43"  # cross type "C" (closing cross)
+        ),
+        (b"Q", 14, 0, 57_600 * 10**9, 2_207_723, b"AAPL    ", 1_884_700, 8_706_968, b"C"),
+    ),
+    itch.BROKEN_TRADE: (
+        bytes.fromhex(
+            "42"  # message type "B" (Broken Trade)
+            "000e"  # stock locate 14
+            "0000"  # tracking number 0
+            "1f1aced9f000"  # timestamp 09:30:00
+            "0000000000067932"  # match number 424,242
+        ),
+        (b"B", 14, 0, NINE_THIRTY_NS, 424_242),
+    ),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("kind", sorted(SPEC_EXAMPLES))
+def test_decode_one_message_of_each_type_written_out_byte_by_byte(kind: bytes) -> None:
+    raw, expected = SPEC_EXAMPLES[kind]
+    assert len(raw) == SPEC_LENGTHS[kind.decode("ascii")]
+    fields = itch.LAYOUTS[kind].unpack(raw)
+    decoded = (*fields[:3], itch.timestamp_ns(fields[3]), *fields[4:])
+    assert decoded == expected
+
+
+def test_every_decoded_type_has_an_example_written_out_byte_by_byte() -> None:
+    # Add Order ("A") has its own test above. Every other layout is in SPEC_EXAMPLES.
+    assert set(SPEC_EXAMPLES) | {itch.ADD_ORDER} == set(itch.LAYOUTS)
 
 
 def test_timestamp_uses_all_six_bytes() -> None:
