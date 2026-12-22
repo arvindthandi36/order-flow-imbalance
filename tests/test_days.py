@@ -8,7 +8,16 @@ import pandas as pd
 import pytest
 
 from ofi import config
-from ofi.days import COMMON_COLUMNS, DESCRIPTIONS, EVENT_NAMES, events_by_type, load_tables, save_tables, table_paths
+from ofi.days import (
+    COMMON_COLUMNS,
+    DESCRIPTIONS,
+    EVENT_NAMES,
+    STARTS_EMPTY,
+    events_by_type,
+    load_tables,
+    save_tables,
+    table_paths,
+)
 
 
 @pytest.fixture
@@ -94,3 +103,8 @@ def test_an_event_code_with_no_name_is_refused(stranger: int) -> None:
     table = pd.DataFrame({"event": [1, stranger, 4]})
     with pytest.raises(ValueError, match="not in the list of event types"):
         events_by_type(table)
+
+
+def test_only_the_day_rebuilt_from_nasdaqs_file_is_known_to_start_from_an_empty_book() -> None:
+    assert STARTS_EMPTY == {"2019-03-27": True, "2012-06-21": False}
+    assert set(STARTS_EMPTY) == set(config.DAYS)

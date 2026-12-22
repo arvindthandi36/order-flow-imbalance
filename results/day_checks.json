@@ -1,0 +1,754 @@
+{
+  "stretches": {
+    "regular_hours": [
+      "09:30:00.000000000",
+      "16:00:00.000000000"
+    ],
+    "analysis_window": [
+      "10:00:00.000000000",
+      "15:30:00.000000000"
+    ]
+  },
+  "days": {
+    "2019-03-27": {
+      "description": "order books rebuilt in this repository from Nasdaq's TotalView-ITCH file",
+      "book_known_to_start_empty": true,
+      "levels": 10,
+      "stocks": {
+        "AAPL": {
+          "rows_in_table": 2146795,
+          "first_time": "03:07:00.957468157",
+          "last_time": "20:00:00.074213874",
+          "regular_hours": {
+            "checks": {
+              "rows": 2097418,
+              "times_out_of_order_in_whole_table": 0,
+              "executions": 54564,
+              "executions_at_best": 54564,
+              "executions_with_no_row_before": 0,
+              "rows_crossed": 0,
+              "rows_locked": 0,
+              "rows_without_bid": 0,
+              "rows_without_ask": 0,
+              "rows_with_levels_out_of_order": 0,
+              "rows_with_bad_sizes": 0,
+              "rows_without_level_5": 0,
+              "rows_without_level_10": 0,
+              "rows_with_best_quote_off_the_tick": 0,
+              "rows_not_explained_by_their_event": 0
+            },
+            "events_by_type": {
+              "new_order": 1056435,
+              "partial_cancel": 2816,
+              "delete": 976769,
+              "execution": 54564,
+              "hidden_execution": 6833,
+              "cross": 1,
+              "trading_action": 0
+            }
+          },
+          "analysis_window": {
+            "checks": {
+              "rows": 1626425,
+              "times_out_of_order_in_whole_table": 0,
+              "executions": 39912,
+              "executions_at_best": 39912,
+              "executions_with_no_row_before": 0,
+              "rows_crossed": 0,
+              "rows_locked": 0,
+              "rows_without_bid": 0,
+              "rows_without_ask": 0,
+              "rows_with_levels_out_of_order": 0,
+              "rows_with_bad_sizes": 0,
+              "rows_without_level_5": 0,
+              "rows_without_level_10": 0,
+              "rows_with_best_quote_off_the_tick": 0,
+              "rows_not_explained_by_their_event": 0
+            },
+            "events_by_type": {
+              "new_order": 807172,
+              "partial_cancel": 2149,
+              "delete": 772901,
+              "execution": 39912,
+              "hidden_execution": 4291,
+              "cross": 0,
+              "trading_action": 0
+            }
+          }
+        },
+        "AMZN": {
+          "rows_in_table": 1376752,
+          "first_time": "03:07:01.005290503",
+          "last_time": "20:00:00.074193945",
+          "regular_hours": {
+            "checks": {
+              "rows": 1328219,
+              "times_out_of_order_in_whole_table": 0,
+              "executions": 22774,
+              "executions_at_best": 22774,
+              "executions_with_no_row_before": 0,
+              "rows_crossed": 0,
+              "rows_locked": 0,
+              "rows_without_bid": 0,
+              "rows_without_ask": 0,
+              "rows_with_levels_out_of_order": 0,
+              "rows_with_bad_sizes": 0,
+              "rows_without_level_5": 0,
+              "rows_without_level_10": 0,
+              "rows_with_best_quote_off_the_tick": 0,
+              "rows_not_explained_by_their_event": 0
+            },
+            "events_by_type": {
+              "new_order": 673701,
+              "partial_cancel": 73,
+              "delete": 620799,
+              "execution": 22774,
+              "hidden_execution": 10871,
+              "cross": 1,
+              "trading_action": 0
+            }
+          },
+          "analysis_window": {
+            "checks": {
+              "rows": 1060564,
+              "times_out_of_order_in_whole_table": 0,
+              "executions": 17570,
+              "executions_at_best": 17570,
+              "executions_with_no_row_before": 0,
+              "rows_crossed": 0,
+              "rows_locked": 0,
+              "rows_without_bid": 0,
+              "rows_without_ask": 0,
+              "rows_with_levels_out_of_order": 0,
+              "rows_with_bad_sizes": 0,
+              "rows_without_level_5": 0,
+              "rows_without_level_10": 0,
+              "rows_with_best_quote_off_the_tick": 0,
+              "rows_not_explained_by_their_event": 0
+            },
+            "events_by_type": {
+              "new_order": 525206,
+              "partial_cancel": 56,
+              "delete": 509418,
+              "execution": 17570,
+              "hidden_execution": 8314,
+              "cross": 0,
+              "trading_action": 0
+            }
+          }
+        },
+        "GOOG": {
+          "rows_in_table": 1560522,
+          "first_time": "03:07:01.280027763",
+          "last_time": "20:00:00.071290385",
+          "regular_hours": {
+            "checks": {
+              "rows": 1546323,
+              "times_out_of_order_in_whole_table": 0,
+              "executions": 9353,
+              "executions_at_best": 9353,
+              "executions_with_no_row_before": 0,
+              "rows_crossed": 0,
+              "rows_locked": 0,
+              "rows_without_bid": 0,
+              "rows_without_ask": 0,
+              "rows_with_levels_out_of_order": 0,
+              "rows_with_bad_sizes": 0,
+              "rows_without_level_5": 0,
+              "rows_without_level_10": 0,
+              "rows_with_best_quote_off_the_tick": 0,
+              "rows_not_explained_by_their_event": 0
+            },
+            "events_by_type": {
+              "new_order": 773653,
+              "partial_cancel": 11,
+              "delete": 759186,
+              "execution": 9353,
+              "hidden_execution": 4119,
+              "cross": 1,
+              "trading_action": 0
+            }
+          },
+          "analysis_window": {
+            "checks": {
+              "rows": 1243215,
+              "times_out_of_order_in_whole_table": 0,
+              "executions": 7162,
+              "executions_at_best": 7162,
+              "executions_with_no_row_before": 0,
+              "rows_crossed": 0,
+              "rows_locked": 0,
+              "rows_without_bid": 0,
+              "rows_without_ask": 0,
+              "rows_with_levels_out_of_order": 0,
+              "rows_with_bad_sizes": 0,
+              "rows_without_level_5": 0,
+              "rows_without_level_10": 0,
+              "rows_with_best_quote_off_the_tick": 0,
+              "rows_not_explained_by_their_event": 0
+            },
+            "events_by_type": {
+              "new_order": 619112,
+              "partial_cancel": 9,
+              "delete": 613668,
+              "execution": 7162,
+              "hidden_execution": 3264,
+              "cross": 0,
+              "trading_action": 0
+            }
+          }
+        },
+        "INTC": {
+          "rows_in_table": 1508274,
+          "first_time": "03:07:01.339424146",
+          "last_time": "20:00:00.071294811",
+          "regular_hours": {
+            "checks": {
+              "rows": 1496352,
+              "times_out_of_order_in_whole_table": 0,
+              "executions": 25935,
+              "executions_at_best": 25935,
+              "executions_with_no_row_before": 0,
+              "rows_crossed": 0,
+              "rows_locked": 0,
+              "rows_without_bid": 0,
+              "rows_without_ask": 0,
+              "rows_with_levels_out_of_order": 0,
+              "rows_with_bad_sizes": 0,
+              "rows_without_level_5": 0,
+              "rows_without_level_10": 0,
+              "rows_with_best_quote_off_the_tick": 0,
+              "rows_not_explained_by_their_event": 0
+            },
+            "events_by_type": {
+              "new_order": 748635,
+              "partial_cancel": 3533,
+              "delete": 716107,
+              "execution": 25935,
+              "hidden_execution": 2141,
+              "cross": 1,
+              "trading_action": 0
+            }
+          },
+          "analysis_window": {
+            "checks": {
+              "rows": 1179192,
+              "times_out_of_order_in_whole_table": 0,
+              "executions": 18234,
+              "executions_at_best": 18234,
+              "executions_with_no_row_before": 0,
+              "rows_crossed": 0,
+              "rows_locked": 0,
+              "rows_without_bid": 0,
+              "rows_without_ask": 0,
+              "rows_with_levels_out_of_order": 0,
+              "rows_with_bad_sizes": 0,
+              "rows_without_level_5": 0,
+              "rows_without_level_10": 0,
+              "rows_with_best_quote_off_the_tick": 0,
+              "rows_not_explained_by_their_event": 0
+            },
+            "events_by_type": {
+              "new_order": 586299,
+              "partial_cancel": 2816,
+              "delete": 570298,
+              "execution": 18234,
+              "hidden_execution": 1545,
+              "cross": 0,
+              "trading_action": 0
+            }
+          }
+        },
+        "MSFT": {
+          "rows_in_table": 2291060,
+          "first_time": "03:07:01.431988439",
+          "last_time": "20:00:00.073413074",
+          "regular_hours": {
+            "checks": {
+              "rows": 2269613,
+              "times_out_of_order_in_whole_table": 0,
+              "executions": 50133,
+              "executions_at_best": 50133,
+              "executions_with_no_row_before": 0,
+              "rows_crossed": 0,
+              "rows_locked": 0,
+              "rows_without_bid": 0,
+              "rows_without_ask": 0,
+              "rows_with_levels_out_of_order": 0,
+              "rows_with_bad_sizes": 0,
+              "rows_without_level_5": 0,
+              "rows_without_level_10": 0,
+              "rows_with_best_quote_off_the_tick": 0,
+              "rows_not_explained_by_their_event": 0
+            },
+            "events_by_type": {
+              "new_order": 1134244,
+              "partial_cancel": 2852,
+              "delete": 1077664,
+              "execution": 50133,
+              "hidden_execution": 4719,
+              "cross": 1,
+              "trading_action": 0
+            }
+          },
+          "analysis_window": {
+            "checks": {
+              "rows": 1828512,
+              "times_out_of_order_in_whole_table": 0,
+              "executions": 38143,
+              "executions_at_best": 38143,
+              "executions_with_no_row_before": 0,
+              "rows_crossed": 0,
+              "rows_locked": 0,
+              "rows_without_bid": 0,
+              "rows_without_ask": 0,
+              "rows_with_levels_out_of_order": 0,
+              "rows_with_bad_sizes": 0,
+              "rows_without_level_5": 0,
+              "rows_without_level_10": 0,
+              "rows_with_best_quote_off_the_tick": 0,
+              "rows_not_explained_by_their_event": 0
+            },
+            "events_by_type": {
+              "new_order": 907974,
+              "partial_cancel": 2247,
+              "delete": 876384,
+              "execution": 38143,
+              "hidden_execution": 3764,
+              "cross": 0,
+              "trading_action": 0
+            }
+          }
+        }
+      },
+      "all_stocks": {
+        "regular_hours": {
+          "checks": {
+            "rows": 8737925,
+            "times_out_of_order_in_whole_table": 0,
+            "executions": 162759,
+            "executions_at_best": 162759,
+            "executions_with_no_row_before": 0,
+            "rows_crossed": 0,
+            "rows_locked": 0,
+            "rows_without_bid": 0,
+            "rows_without_ask": 0,
+            "rows_with_levels_out_of_order": 0,
+            "rows_with_bad_sizes": 0,
+            "rows_without_level_5": 0,
+            "rows_without_level_10": 0,
+            "rows_with_best_quote_off_the_tick": 0,
+            "rows_not_explained_by_their_event": 0
+          },
+          "events_by_type": {
+            "new_order": 4386668,
+            "partial_cancel": 9285,
+            "delete": 4150525,
+            "execution": 162759,
+            "hidden_execution": 28683,
+            "cross": 5,
+            "trading_action": 0
+          }
+        },
+        "analysis_window": {
+          "checks": {
+            "rows": 6937908,
+            "times_out_of_order_in_whole_table": 0,
+            "executions": 121021,
+            "executions_at_best": 121021,
+            "executions_with_no_row_before": 0,
+            "rows_crossed": 0,
+            "rows_locked": 0,
+            "rows_without_bid": 0,
+            "rows_without_ask": 0,
+            "rows_with_levels_out_of_order": 0,
+            "rows_with_bad_sizes": 0,
+            "rows_without_level_5": 0,
+            "rows_without_level_10": 0,
+            "rows_with_best_quote_off_the_tick": 0,
+            "rows_not_explained_by_their_event": 0
+          },
+          "events_by_type": {
+            "new_order": 3445763,
+            "partial_cancel": 7277,
+            "delete": 3342669,
+            "execution": 121021,
+            "hidden_execution": 21178,
+            "cross": 0,
+            "trading_action": 0
+          }
+        }
+      }
+    },
+    "2012-06-21": {
+      "description": "order books rebuilt by LOBSTER, read from its free sample files",
+      "book_known_to_start_empty": false,
+      "levels": 10,
+      "stocks": {
+        "AAPL": {
+          "rows_in_table": 400391,
+          "first_time": "09:30:00.004241176",
+          "last_time": "15:59:59.913117637",
+          "regular_hours": {
+            "checks": {
+              "rows": 400391,
+              "times_out_of_order_in_whole_table": 0,
+              "executions": 23658,
+              "executions_at_best": 23658,
+              "executions_with_no_row_before": 0,
+              "rows_crossed": 0,
+              "rows_locked": 0,
+              "rows_without_bid": 0,
+              "rows_without_ask": 0,
+              "rows_with_levels_out_of_order": 0,
+              "rows_with_bad_sizes": 0,
+              "rows_without_level_5": 0,
+              "rows_without_level_10": 0,
+              "rows_with_best_quote_off_the_tick": 0,
+              "rows_not_explained_by_their_event": 0
+            },
+            "events_by_type": {
+              "new_order": 191015,
+              "partial_cancel": 3260,
+              "delete": 171126,
+              "execution": 23658,
+              "hidden_execution": 11332,
+              "cross": 0,
+              "trading_action": 0
+            }
+          },
+          "analysis_window": {
+            "checks": {
+              "rows": 309538,
+              "times_out_of_order_in_whole_table": 0,
+              "executions": 15511,
+              "executions_at_best": 15511,
+              "executions_with_no_row_before": 0,
+              "rows_crossed": 0,
+              "rows_locked": 0,
+              "rows_without_bid": 0,
+              "rows_without_ask": 0,
+              "rows_with_levels_out_of_order": 0,
+              "rows_with_bad_sizes": 0,
+              "rows_without_level_5": 0,
+              "rows_without_level_10": 0,
+              "rows_with_best_quote_off_the_tick": 0,
+              "rows_not_explained_by_their_event": 0
+            },
+            "events_by_type": {
+              "new_order": 148628,
+              "partial_cancel": 2475,
+              "delete": 134698,
+              "execution": 15511,
+              "hidden_execution": 8226,
+              "cross": 0,
+              "trading_action": 0
+            }
+          }
+        },
+        "AMZN": {
+          "rows_in_table": 269748,
+          "first_time": "09:30:00.017459617",
+          "last_time": "15:59:59.959359650",
+          "regular_hours": {
+            "checks": {
+              "rows": 269748,
+              "times_out_of_order_in_whole_table": 0,
+              "executions": 8974,
+              "executions_at_best": 8974,
+              "executions_with_no_row_before": 0,
+              "rows_crossed": 0,
+              "rows_locked": 0,
+              "rows_without_bid": 0,
+              "rows_without_ask": 0,
+              "rows_with_levels_out_of_order": 0,
+              "rows_with_bad_sizes": 0,
+              "rows_without_level_5": 0,
+              "rows_without_level_10": 0,
+              "rows_with_best_quote_off_the_tick": 0,
+              "rows_not_explained_by_their_event": 0
+            },
+            "events_by_type": {
+              "new_order": 131954,
+              "partial_cancel": 2917,
+              "delete": 123458,
+              "execution": 8974,
+              "hidden_execution": 2445,
+              "cross": 0,
+              "trading_action": 0
+            }
+          },
+          "analysis_window": {
+            "checks": {
+              "rows": 218710,
+              "times_out_of_order_in_whole_table": 0,
+              "executions": 6453,
+              "executions_at_best": 6453,
+              "executions_with_no_row_before": 0,
+              "rows_crossed": 0,
+              "rows_locked": 0,
+              "rows_without_bid": 0,
+              "rows_without_ask": 0,
+              "rows_with_levels_out_of_order": 0,
+              "rows_with_bad_sizes": 0,
+              "rows_without_level_5": 0,
+              "rows_without_level_10": 0,
+              "rows_with_best_quote_off_the_tick": 0,
+              "rows_not_explained_by_their_event": 0
+            },
+            "events_by_type": {
+              "new_order": 107523,
+              "partial_cancel": 2113,
+              "delete": 101008,
+              "execution": 6453,
+              "hidden_execution": 1613,
+              "cross": 0,
+              "trading_action": 0
+            }
+          }
+        },
+        "GOOG": {
+          "rows_in_table": 147916,
+          "first_time": "09:30:00.015105074",
+          "last_time": "15:59:59.871751084",
+          "regular_hours": {
+            "checks": {
+              "rows": 147916,
+              "times_out_of_order_in_whole_table": 0,
+              "executions": 7765,
+              "executions_at_best": 7764,
+              "executions_with_no_row_before": 1,
+              "rows_crossed": 0,
+              "rows_locked": 0,
+              "rows_without_bid": 0,
+              "rows_without_ask": 0,
+              "rows_with_levels_out_of_order": 0,
+              "rows_with_bad_sizes": 0,
+              "rows_without_level_5": 0,
+              "rows_without_level_10": 0,
+              "rows_with_best_quote_off_the_tick": 0,
+              "rows_not_explained_by_their_event": 0
+            },
+            "events_by_type": {
+              "new_order": 71258,
+              "partial_cancel": 19,
+              "delete": 64961,
+              "execution": 7765,
+              "hidden_execution": 3913,
+              "cross": 0,
+              "trading_action": 0
+            }
+          },
+          "analysis_window": {
+            "checks": {
+              "rows": 118877,
+              "times_out_of_order_in_whole_table": 0,
+              "executions": 5154,
+              "executions_at_best": 5154,
+              "executions_with_no_row_before": 0,
+              "rows_crossed": 0,
+              "rows_locked": 0,
+              "rows_without_bid": 0,
+              "rows_without_ask": 0,
+              "rows_with_levels_out_of_order": 0,
+              "rows_with_bad_sizes": 0,
+              "rows_without_level_5": 0,
+              "rows_without_level_10": 0,
+              "rows_with_best_quote_off_the_tick": 0,
+              "rows_not_explained_by_their_event": 0
+            },
+            "events_by_type": {
+              "new_order": 57860,
+              "partial_cancel": 9,
+              "delete": 53329,
+              "execution": 5154,
+              "hidden_execution": 2525,
+              "cross": 0,
+              "trading_action": 0
+            }
+          }
+        },
+        "INTC": {
+          "rows_in_table": 624040,
+          "first_time": "09:30:00.005742728",
+          "last_time": "15:59:59.948441634",
+          "regular_hours": {
+            "checks": {
+              "rows": 624040,
+              "times_out_of_order_in_whole_table": 0,
+              "executions": 28924,
+              "executions_at_best": 28923,
+              "executions_with_no_row_before": 1,
+              "rows_crossed": 0,
+              "rows_locked": 0,
+              "rows_without_bid": 0,
+              "rows_without_ask": 0,
+              "rows_with_levels_out_of_order": 0,
+              "rows_with_bad_sizes": 0,
+              "rows_without_level_5": 0,
+              "rows_without_level_10": 0,
+              "rows_with_best_quote_off_the_tick": 0,
+              "rows_not_explained_by_their_event": 0
+            },
+            "events_by_type": {
+              "new_order": 304790,
+              "partial_cancel": 8028,
+              "delete": 278739,
+              "execution": 28924,
+              "hidden_execution": 3559,
+              "cross": 0,
+              "trading_action": 0
+            }
+          },
+          "analysis_window": {
+            "checks": {
+              "rows": 458160,
+              "times_out_of_order_in_whole_table": 0,
+              "executions": 19380,
+              "executions_at_best": 19380,
+              "executions_with_no_row_before": 0,
+              "rows_crossed": 0,
+              "rows_locked": 0,
+              "rows_without_bid": 0,
+              "rows_without_ask": 0,
+              "rows_with_levels_out_of_order": 0,
+              "rows_with_bad_sizes": 0,
+              "rows_without_level_5": 0,
+              "rows_without_level_10": 0,
+              "rows_with_best_quote_off_the_tick": 0,
+              "rows_not_explained_by_their_event": 0
+            },
+            "events_by_type": {
+              "new_order": 224592,
+              "partial_cancel": 5642,
+              "delete": 206404,
+              "execution": 19380,
+              "hidden_execution": 2142,
+              "cross": 0,
+              "trading_action": 0
+            }
+          }
+        },
+        "MSFT": {
+          "rows_in_table": 668765,
+          "first_time": "09:30:00.013994120",
+          "last_time": "15:59:59.907796528",
+          "regular_hours": {
+            "checks": {
+              "rows": 668765,
+              "times_out_of_order_in_whole_table": 0,
+              "executions": 29798,
+              "executions_at_best": 29798,
+              "executions_with_no_row_before": 0,
+              "rows_crossed": 0,
+              "rows_locked": 0,
+              "rows_without_bid": 0,
+              "rows_without_ask": 0,
+              "rows_with_levels_out_of_order": 0,
+              "rows_with_bad_sizes": 0,
+              "rows_without_level_5": 0,
+              "rows_without_level_10": 0,
+              "rows_with_best_quote_off_the_tick": 0,
+              "rows_not_explained_by_their_event": 0
+            },
+            "events_by_type": {
+              "new_order": 329566,
+              "partial_cancel": 5602,
+              "delete": 300183,
+              "execution": 29798,
+              "hidden_execution": 3616,
+              "cross": 0,
+              "trading_action": 0
+            }
+          },
+          "analysis_window": {
+            "checks": {
+              "rows": 511299,
+              "times_out_of_order_in_whole_table": 0,
+              "executions": 20289,
+              "executions_at_best": 20289,
+              "executions_with_no_row_before": 0,
+              "rows_crossed": 0,
+              "rows_locked": 0,
+              "rows_without_bid": 0,
+              "rows_without_ask": 0,
+              "rows_with_levels_out_of_order": 0,
+              "rows_with_bad_sizes": 0,
+              "rows_without_level_5": 0,
+              "rows_without_level_10": 0,
+              "rows_with_best_quote_off_the_tick": 0,
+              "rows_not_explained_by_their_event": 0
+            },
+            "events_by_type": {
+              "new_order": 253300,
+              "partial_cancel": 3649,
+              "delete": 231818,
+              "execution": 20289,
+              "hidden_execution": 2243,
+              "cross": 0,
+              "trading_action": 0
+            }
+          }
+        }
+      },
+      "all_stocks": {
+        "regular_hours": {
+          "checks": {
+            "rows": 2110860,
+            "times_out_of_order_in_whole_table": 0,
+            "executions": 99119,
+            "executions_at_best": 99117,
+            "executions_with_no_row_before": 2,
+            "rows_crossed": 0,
+            "rows_locked": 0,
+            "rows_without_bid": 0,
+            "rows_without_ask": 0,
+            "rows_with_levels_out_of_order": 0,
+            "rows_with_bad_sizes": 0,
+            "rows_without_level_5": 0,
+            "rows_without_level_10": 0,
+            "rows_with_best_quote_off_the_tick": 0,
+            "rows_not_explained_by_their_event": 0
+          },
+          "events_by_type": {
+            "new_order": 1028583,
+            "partial_cancel": 19826,
+            "delete": 938467,
+            "execution": 99119,
+            "hidden_execution": 24865,
+            "cross": 0,
+            "trading_action": 0
+          }
+        },
+        "analysis_window": {
+          "checks": {
+            "rows": 1616584,
+            "times_out_of_order_in_whole_table": 0,
+            "executions": 66787,
+            "executions_at_best": 66787,
+            "executions_with_no_row_before": 0,
+            "rows_crossed": 0,
+            "rows_locked": 0,
+            "rows_without_bid": 0,
+            "rows_without_ask": 0,
+            "rows_with_levels_out_of_order": 0,
+            "rows_with_bad_sizes": 0,
+            "rows_without_level_5": 0,
+            "rows_without_level_10": 0,
+            "rows_with_best_quote_off_the_tick": 0,
+            "rows_not_explained_by_their_event": 0
+          },
+          "events_by_type": {
+            "new_order": 791903,
+            "partial_cancel": 13888,
+            "delete": 727257,
+            "execution": 66787,
+            "hidden_execution": 16749,
+            "cross": 0,
+            "trading_action": 0
+          }
+        }
+      }
+    }
+  }
+}

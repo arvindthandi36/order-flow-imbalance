@@ -59,6 +59,13 @@ DESCRIPTIONS: dict[str, str] = {
 }
 
 
+# Whether a day's tables begin with the day's first order, so that the book
+# before their first row is known to be empty. Nasdaq's file starts before the
+# first order of the day. LOBSTER's files start at 09:30:00, with orders
+# already resting in the book.
+STARTS_EMPTY: dict[str, bool] = {config.ITCH_DAY: True, config.LOBSTER_DAY: False}
+
+
 def table_paths(day: str, ticker: str) -> tuple[Path, Path]:
     """Where a stock's message table and order book table for one day are kept."""
     folder = config.PROCESSED_DIR / day
