@@ -1,10 +1,19 @@
-"""Checks that rebuilt order book tables make sense.
+"""Checks that order book tables make sense.
 
-Every check is computed from the two saved tables (plus the builder's own
-count of the shares still waiting at the end of the day), not from the
-builder's working state. They test the files the analysis will actually use.
+Every check is computed from the two saved tables (plus, for a book rebuilt
+here, the builder's own count of the shares still waiting at the end of the
+day), not from the builder's working state. They test the files the analysis
+will actually use.
 
 All results are counts, so that a report can say "N of M" exactly.
+
+There are two sets of checks:
+
+* check_tables is for a book rebuilt here from every ITCH message of a day.
+  It can use what only such a table has: the link from rows to ITCH messages,
+  and a first row that starts from an empty book.
+* check_rows needs only the columns that every day has, so it runs unchanged
+  on LOBSTER's tables too. It is the like-for-like comparison of the two days.
 
 Rows and states
 ---------------
@@ -33,9 +42,59 @@ import pandas as pd
 
 from ofi.book import BUY, EMPTY_ASK_PRICE, EMPTY_BID_PRICE, SELL
 from ofi.build import DELETE, EXECUTION, NEW_ORDER, PARTIAL_CANCEL
+from ofi.quotes import off_tick
 
 # The events that take displayed shares out of the book.
 REMOVALS: frozenset[int] = frozenset({PARTIAL_CANCEL, DELETE, EXECUTION})
+
+
+def best_on_own_side_before(direction: np.ndarray, book: pd.DataFrame) -> np.ndarray:
+    """For each row, the best price on the order's own side in the row BEFORE it.
+
+    The book before event i is row i - 1 of the order book table. A buy order
+    is compared with the best bid, a sell order with the best ask. For the
+    first row there is no row before, and the result is the price of an empty
+    level, which no order's price equals.
+    """
+    best_bid_before = np.concatenate(([EMPTY_BID_PRICE], book["bid_price_1"].to_numpy()[:-1]))
+    best_ask_before = np.concatenate(([EMPTY_ASK_PRICE], book["ask_price_1"].to_numpy()[:-1]))
+    return np.where(direction == BUY, best_bid_before, best_ask_before)
+
+
+def crossed_and_locked(book: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
+    """Mark the rows whose book is crossed (bid above ask) and those where it is locked (bid equal to ask).
+
+    Neither should happen: such orders would have traded with each other.
+    A row with an empty side is neither.
+    """
+    best_bid = book["bid_price_1"].to_numpy()
+    best_ask = book["ask_price_1"].to_numpy()
+    both = (best_bid != EMPTY_BID_PRICE) & (best_ask != EMPTY_ASK_PRICE)
+    return both & (best_bid > best_ask), both & (best_bid == best_ask)
+
+
+def level_faults(book: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
+    """Mark the rows whose levels are out of order, and those with a bad size.
+
+    Away from the best, ask prices must rise and bid prices fall, and an empty
+    level can only be followed by empty levels. A size must be positive where
+    a level exists and zero where it does not.
+    """
+    levels = len(book.columns) // 4
+    out_of_order = np.zeros(len(book), dtype=bool)
+    bad_size = np.zeros(len(book), dtype=bool)
+    for side, empty, sign in (("ask", EMPTY_ASK_PRICE, 1), ("bid", EMPTY_BID_PRICE, -1)):
+        for level in range(1, levels + 1):
+            level_price = book[f"{side}_price_{level}"].to_numpy()
+            level_size = book[f"{side}_size_{level}"].to_numpy()
+            exists = level_price != empty
+            bad_size |= np.where(exists, level_size <= 0, level_size != 0)
+            if level < levels:
+                next_price = book[f"{side}_price_{level + 1}"].to_numpy()
+                # Two empty levels in a row are allowed.
+                in_order = (sign * (next_price - level_price) > 0) | (~exists & (next_price == empty))
+                out_of_order |= ~in_order
+    return out_of_order, bad_size
 
 
 def compare_with_replay(
@@ -161,9 +220,7 @@ def check_tables(
     #    best on its side just before the trade? (How many "C" trades printed
     #    at another price is counted by the builder: see its report.)
     itch_type = messages["itch_type"].to_numpy()
-    best_bid_before = np.concatenate(([EMPTY_BID_PRICE], best_bid[:-1]))
-    best_ask_before = np.concatenate(([EMPTY_ASK_PRICE], best_ask[:-1]))
-    best_before = np.where(direction == BUY, best_bid_before, best_ask_before)
+    best_before = best_on_own_side_before(direction, book)
     for label, letter in (("executions", "E"), ("executions_with_price", "C")):
         chosen = (event == EXECUTION) & (itch_type == ord(letter))
         at_best = chosen & (price == best_before)
@@ -176,8 +233,7 @@ def check_tables(
     #    such orders would have traded with each other.
     no_bid = best_bid == EMPTY_BID_PRICE
     no_ask = best_ask == EMPTY_ASK_PRICE
-    crossed = ~no_bid & ~no_ask & (best_bid > best_ask)
-    locked = ~no_bid & ~no_ask & (best_bid == best_ask)
+    crossed, locked = crossed_and_locked(book)
     checks["rows_crossed_regular_hours"] = int((crossed & regular).sum())
     checks["rows_locked_regular_hours"] = int((locked & regular).sum())
     checks["rows_crossed_outside_regular_hours"] = int((crossed & ~regular).sum())
@@ -196,20 +252,7 @@ def check_tables(
 
     # 4. Levels are in order (asks rising, bids falling, from the best outwards)
     #    and sizes are positive exactly where a level exists.
-    out_of_order = np.zeros(len(book), dtype=bool)
-    bad_size = np.zeros(len(book), dtype=bool)
-    for side, empty, sign in (("ask", EMPTY_ASK_PRICE, 1), ("bid", EMPTY_BID_PRICE, -1)):
-        for level in range(1, levels + 1):
-            level_price = book[f"{side}_price_{level}"].to_numpy()
-            level_size = book[f"{side}_size_{level}"].to_numpy()
-            exists = level_price != empty
-            bad_size |= np.where(exists, level_size <= 0, level_size != 0)
-            if level < levels:
-                next_price = book[f"{side}_price_{level + 1}"].to_numpy()
-                # Away from the best, ask prices must rise and bid prices fall.
-                # Two empty levels in a row are allowed.
-                in_order = (sign * (next_price - level_price) > 0) | (~exists & (next_price == empty))
-                out_of_order |= ~in_order
+    out_of_order, bad_size = level_faults(book)
     checks["rows_with_levels_out_of_order"] = int(out_of_order.sum())
     checks["rows_with_bad_sizes"] = int(bad_size.sum())
     # States in which the book is thinner than the analysis needs. A state is
@@ -242,4 +285,185 @@ def check_tables(
         shares_in = int(size[added & on_side].sum())
         shares_out = int(size[removed & on_side].sum())
         checks[f"shares_left_gap_{name}"] = shares_in - shares_out - left
+    return checks
+
+
+# The rank of an empty level: worse than any real price on either side.
+_NO_LEVEL: int = EMPTY_ASK_PRICE
+
+
+def _side_after(
+    keys: list[int], sizes: list[int], key: int, change: int
+) -> tuple[list[int], list[int], bool] | None:
+    """One side of the visible book after `change` shares at one price.
+
+    `keys` ranks the visible levels from the best outwards: the price itself
+    for asks, minus the price for bids, so that a smaller key is always a
+    better price, and an empty level has the largest key of all. `sizes` holds
+    the shares at each level. `change` is positive for shares that arrive and
+    negative for shares that leave.
+
+    Returns the side as it should look afterwards, and whether its last place
+    then shows a level that was out of sight before (and so cannot be
+    predicted). Returns None if the change cannot have happened to this book.
+    """
+    if key in keys:  # the price is one of the visible levels
+        place = keys.index(key)
+        left = sizes[place] + change
+        if left < 0:
+            return None  # more shares leave than were there
+        if left > 0:
+            return keys, sizes[:place] + [left] + sizes[place + 1 :], False
+        # The level empties. The levels behind it move up one place, and if
+        # every place was taken, a level from out of sight appears in the last.
+        was_full = keys[-1] != _NO_LEVEL
+        return keys[:place] + keys[place + 1 :] + [_NO_LEVEL], sizes[:place] + sizes[place + 1 :] + [0], was_full
+    if key > keys[-1]:
+        return keys, sizes, False  # a price beyond the last visible level: nothing visible changes
+    if change < 0:
+        return None  # shares leave a price that, as far as can be seen, has none
+    # A new level appears. The levels behind it move down one place and the
+    # last visible level drops out of sight.
+    place = bisect_left(keys, key)
+    return keys[:place] + [key] + keys[place:-1], sizes[:place] + [change] + sizes[place:-1], False
+
+
+def rows_not_explained(
+    messages: pd.DataFrame, book: pd.DataFrame, starts_empty: bool, chunk_rows: int = 100_000
+) -> np.ndarray:
+    """Mark the rows whose book is NOT the previous row's book changed by exactly that row's event.
+
+    For each row the previous book is taken, the row's event is applied to it,
+    and the result is compared with the book the table shows:
+
+    * a new order adds its size at its price, on its side;
+    * a partial cancellation, a deletion and an execution take their size away;
+    * a hidden trade, an auction trade and a trading halt change nothing;
+    * the other side of the book never changes.
+
+    A table shows only the best few levels, so the check allows for what is
+    out of sight: an event beyond the last visible level changes nothing that
+    can be seen, and when a visible level empties, whatever appears in the
+    last place is accepted.
+
+    `starts_empty` says whether the book before the first row is known to be
+    empty, as it is for a table that begins with the day's first order. If it
+    is not known, the first row cannot be checked and is never marked.
+    """
+    if len(messages) != len(book):
+        raise ValueError(f"{len(messages)} message rows but {len(book)} order book rows")
+    levels = len(book.columns) // 4
+    marked = np.zeros(len(messages), dtype=bool)
+    events = messages["event"].to_numpy()
+    sizes = messages["size"].to_numpy()
+    prices = messages["price"].to_numpy()
+    directions = messages["direction"].to_numpy()
+    values = book.to_numpy()
+
+    # The book before the current row: ask keys, ask sizes, bid keys, bid sizes.
+    nothing = ([_NO_LEVEL] * levels, [0] * levels)
+    before: tuple[list[int], list[int], list[int], list[int]] | None = (*nothing, *nothing) if starts_empty else None
+    for start in range(0, len(messages), chunk_rows):
+        chunk = values[start : start + chunk_rows]
+        # Columns come in fours: ask price, ask size, bid price, bid size.
+        states = zip(
+            chunk[:, 0::4].tolist(), chunk[:, 1::4].tolist(), (-chunk[:, 2::4]).tolist(), chunk[:, 3::4].tolist()
+        )
+        rows = slice(start, start + chunk_rows)
+        described = zip(events[rows].tolist(), sizes[rows].tolist(), prices[rows].tolist(), directions[rows].tolist())
+        for offset, (after, (event, size, price, direction)) in enumerate(zip(states, described)):
+            if before is not None:
+                marked[start + offset] = not _explained(before, after, event, size, price, direction)
+            before = after
+    return marked
+
+
+def _explained(
+    before: tuple[list[int], list[int], list[int], list[int]],
+    after: tuple[list[int], list[int], list[int], list[int]],
+    event: int,
+    size: int,
+    price: int,
+    direction: int,
+) -> bool:
+    """Is `after` the book `before` changed by exactly this event?"""
+    if event == NEW_ORDER:
+        change = size
+    elif event in REMOVALS:
+        change = -size
+    else:
+        return before == after  # a hidden trade, an auction trade or a halt: the book stays as it was
+    if size <= 0 or price <= 0:
+        return False
+    if direction == SELL:
+        own, other, key = 0, 2, price
+    elif direction == BUY:
+        own, other, key = 2, 0, -price
+    else:
+        return False
+    if (before[other], before[other + 1]) != (after[other], after[other + 1]):
+        return False  # the other side of the book changed
+    expected = _side_after(before[own], before[own + 1], key, change)
+    if expected is None:
+        return False
+    keys, level_sizes, last_place_unknown = expected
+    shown = -1 if last_place_unknown else len(keys)  # leave the last place out of the comparison
+    return keys[:shown] == after[own][:shown] and level_sizes[:shown] == after[own + 1][:shown]
+
+
+def check_rows(
+    messages: pd.DataFrame, book: pd.DataFrame, start_ns: int, end_ns: int, not_explained: np.ndarray
+) -> dict[str, int]:
+    """The checks that every day's tables can be put through, counted over [start_ns, end_ns).
+
+    Only the columns that every day has are used, so the same function runs on
+    a book rebuilt here and on one rebuilt by LOBSTER. Every count is a number
+    of rows (events). `not_explained` is the result of rows_not_explained for
+    the whole table: it is the slow part, so it is worked out once and passed
+    in, and this function can then be called for several stretches of the day.
+    """
+    if not len(messages) == len(book) == len(not_explained):
+        raise ValueError(
+            f"{len(messages)} message rows, {len(book)} order book rows, {len(not_explained)} row-by-row results"
+        )
+    levels = len(book.columns) // 4
+    time_ns = messages["time_ns"].to_numpy()
+    inside = (time_ns >= start_ns) & (time_ns < end_ns)
+    checks: dict[str, int] = {"rows": int(inside.sum())}
+
+    # Time never runs backwards (counted over the whole table: it decides what "inside" means).
+    checks["times_out_of_order_in_whole_table"] = int((np.diff(time_ns) < 0).sum())
+
+    # A displayed order trades only when its price is the best on its side.
+    # The very first row of a table has no row before it to compare with.
+    executed = (messages["event"].to_numpy() == EXECUTION) & inside
+    best_before = best_on_own_side_before(messages["direction"].to_numpy(), book)
+    at_best = executed & (messages["price"].to_numpy() == best_before)
+    has_row_before = np.arange(len(messages)) > 0
+    checks["executions"] = int(executed.sum())
+    checks["executions_at_best"] = int(at_best.sum())
+    checks["executions_with_no_row_before"] = int((executed & ~has_row_before).sum())
+
+    # The book is never crossed or locked, and both sides are quoted.
+    crossed, locked = crossed_and_locked(book)
+    checks["rows_crossed"] = int((crossed & inside).sum())
+    checks["rows_locked"] = int((locked & inside).sum())
+    checks["rows_without_bid"] = int(((book["bid_price_1"].to_numpy() == EMPTY_BID_PRICE) & inside).sum())
+    checks["rows_without_ask"] = int(((book["ask_price_1"].to_numpy() == EMPTY_ASK_PRICE) & inside).sum())
+
+    # Levels are in order, sizes fit, and the book is as deep as the analysis needs.
+    out_of_order, bad_size = level_faults(book)
+    checks["rows_with_levels_out_of_order"] = int((out_of_order & inside).sum())
+    checks["rows_with_bad_sizes"] = int((bad_size & inside).sum())
+    for wanted in sorted({min(5, levels), levels}):
+        missing = (book[f"ask_price_{wanted}"].to_numpy() == EMPTY_ASK_PRICE) | (
+            book[f"bid_price_{wanted}"].to_numpy() == EMPTY_BID_PRICE
+        )
+        checks[f"rows_without_level_{wanted}"] = int((missing & inside).sum())
+
+    # The best bid and ask sit on whole ticks.
+    checks["rows_with_best_quote_off_the_tick"] = int((off_tick(book) & inside).sum())
+
+    # Each row's book is the previous row's book changed by exactly that row's event.
+    checks["rows_not_explained_by_their_event"] = int((not_explained & inside).sum())
     return checks
