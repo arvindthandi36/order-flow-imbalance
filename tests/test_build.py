@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 import messages as make
 from ofi import itch
 from ofi.book import EMPTY_ASK_PRICE as NO_ASK
@@ -222,17 +224,57 @@ def test_executed_with_price_counts_prints_away_from_the_order_price() -> None:
     builder = build(
         [
             make.add(t(1), 1, b"S", 100, P1002),
-            make.executed_with_price(t(2), 1, 40, P1001, printable=b"N"),  # traded at 10.01
-            make.executed_with_price(t(3), 1, 60, P1002, printable=b"Y"),  # traded at its own price
+            make.executed_with_price(t(2), 1, 30, P1001, printable=b"Y"),  # traded at 10.01, not at its 10.02
+            make.executed_with_price(t(3), 1, 30, P1001, printable=b"Y"),  # and again
+            make.executed_with_price(t(4), 1, 40, P1002, printable=b"N"),  # at its own price, not printable
         ],
         levels=1,
     )
-    message_table, _ = builder.tables()
-    # The event carries the order's own price level (10.02), where the book changed.
-    assert message_table["price"].tolist() == [P1002, P1002, P1002]
+    message_table, book_table = builder.tables()
+    # Each event carries the order's own price level (10.02), where the book
+    # changed, whatever price the trade itself was done at.
+    assert message_table["price"].tolist() == [P1002, P1002, P1002, P1002]
+    assert book_table["ask_size_1"].tolist() == [100, 70, 40, 0]
+    # Two different counts, so that the two counters cannot be mixed up:
+    # two trades at another price (both printable), one non-printable trade
+    # (at the order's own price).
     report = builder.report()
-    assert report["executions_with_price_at_another_price"] == 1
+    assert report["executions_with_price_at_another_price"] == 2
     assert report["executions_with_price_not_printable"] == 1
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        make.add(t(1), 1, b"B", 100, P1000, ticker="OTHR"),
+        make.add(t(1), 1, b"B", 100, P1000, ticker="OTHR", mpid=b"MMMM"),
+        make.trade(t(1), b"B", 30, P1001, ticker="OTHR"),
+        make.cross(t(1), 5_000, P1001, b"O", ticker="OTHR"),
+        make.trading_action(t(1), "OTHR", b"T"),
+    ],
+)
+def test_a_message_that_names_another_stock_stops_the_build(message: bytes) -> None:
+    # Every message type that carries a ticker is checked against the book's own.
+    builder = BookBuilder("TEST", 1)
+    with pytest.raises(ValueError, match="reached the book of TEST"):
+        builder.apply(message)
+
+
+def test_an_unknown_buy_sell_letter_stops_the_build() -> None:
+    # The specification allows only "B" and "S". Anything else means the file
+    # is not being read correctly, and guessing a side would hide that.
+    builder = BookBuilder("TEST", 1)
+    with pytest.raises(ValueError, match="unknown buy/sell indicator"):
+        builder.apply(make.add(t(1), 1, b"X", 100, P1000))
+
+
+def test_a_number_too_large_for_the_tables_stops_the_build() -> None:
+    # An order reference number is an 8-byte field, so it can be as large as
+    # 2**64 - 1. The tables hold signed 64-bit integers, which stop at 2**63 - 1.
+    builder = BookBuilder("TEST", 1)
+    builder.apply(make.add(t(1), 2**63 - 1, b"B", 100, P1000))  # the largest that fits
+    with pytest.raises(OverflowError):
+        builder.apply(make.add(t(2), 2**63, b"B", 100, P1000))
 
 
 def test_build_from_file_reads_a_file_of_framed_messages(tmp_path: Path) -> None:

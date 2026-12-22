@@ -72,9 +72,11 @@ class BookBuilder:
         self.levels = levels
         self.book = OrderBook()
         # Rows are kept as flat lists of signed 64-bit integers ("q"), which is
-        # compact and fast. Every ITCH field fits: prices and share counts are
-        # 4-byte numbers, and Nasdaq's order reference numbers, though sent as
-        # 8-byte fields, are far below the limit of 2**63.
+        # compact and fast. Prices and share counts are 4-byte fields and always
+        # fit. Two fields are 8 bytes wide and could in principle hold a number
+        # of 2**63 or more: order reference numbers, and the share count of a
+        # Cross Trade. Such a number would stop the build with an OverflowError;
+        # it would not be stored wrongly.
         self.message_rows = array("q")  # one value per column per event
         self.book_rows = array("q")  # flat list of 64-bit integers, 4 * levels per event
         self.message_index = -1
