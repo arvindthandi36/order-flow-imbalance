@@ -54,7 +54,17 @@
       "INTC": 659390,
       "MSFT": 981127
     },
-    "ended_with_marker": false
+    "ended_with_marker": false,
+    "settings": {
+      "file": "03272019.NASDAQ_ITCH50.gz",
+      "tickers": [
+        "AAPL",
+        "AMZN",
+        "GOOG",
+        "INTC",
+        "MSFT"
+      ]
+    }
   },
   "add_orders_cross_check": {
     "AAPL": {
@@ -156,6 +166,17 @@
           "best_ask": 1885200
         }
       ],
+      "settings": {
+        "file": "03272019.NASDAQ_ITCH50.gz",
+        "tickers": [
+          "AAPL",
+          "AMZN",
+          "GOOG",
+          "INTC",
+          "MSFT"
+        ],
+        "book_levels": 10
+      },
       "events_by_type": {
         "new_order": 1063055,
         "partial_cancel": 2820,
@@ -241,6 +262,17 @@
           "best_ask": 17660000
         }
       ],
+      "settings": {
+        "file": "03272019.NASDAQ_ITCH50.gz",
+        "tickers": [
+          "AAPL",
+          "AMZN",
+          "GOOG",
+          "INTC",
+          "MSFT"
+        ],
+        "book_levels": 10
+      },
       "events_by_type": {
         "new_order": 679930,
         "partial_cancel": 81,
@@ -326,6 +358,17 @@
           "best_ask": 11730200
         }
       ],
+      "settings": {
+        "file": "03272019.NASDAQ_ITCH50.gz",
+        "tickers": [
+          "AAPL",
+          "AMZN",
+          "GOOG",
+          "INTC",
+          "MSFT"
+        ],
+        "book_levels": 10
+      },
       "events_by_type": {
         "new_order": 776724,
         "partial_cancel": 11,
@@ -411,6 +454,17 @@
           "best_ask": 531700
         }
       ],
+      "settings": {
+        "file": "03272019.NASDAQ_ITCH50.gz",
+        "tickers": [
+          "AAPL",
+          "AMZN",
+          "GOOG",
+          "INTC",
+          "MSFT"
+        ],
+        "book_levels": 10
+      },
       "events_by_type": {
         "new_order": 749029,
         "partial_cancel": 3533,
@@ -496,6 +550,17 @@
           "best_ask": 1167900
         }
       ],
+      "settings": {
+        "file": "03272019.NASDAQ_ITCH50.gz",
+        "tickers": [
+          "AAPL",
+          "AMZN",
+          "GOOG",
+          "INTC",
+          "MSFT"
+        ],
+        "book_levels": 10
+      },
       "events_by_type": {
         "new_order": 1136573,
         "partial_cancel": 2852,
