@@ -56,6 +56,9 @@ def test_pipeline_rebuilds_the_hand_worked_book_from_a_gzip_file(tiny_project: P
     assert summary["file"]["locate_codes"] == {"TEST": 1}
     assert summary["file"]["kept_messages"] == {"market": 3, "TEST": 14}
     assert summary["file"]["ended_with_marker"] is True
+    # TEST's five Add Order messages (orders 1 to 5; order 6 arrives by a Replace
+    # message, which carries no ticker) are found both ways: by name and by locate code.
+    assert summary["add_orders_cross_check"] == {"TEST": {"named_in_whole_file": 5, "in_stock_file": 5}}
     assert not (tiny_project / "interim" / "OTHR.itch").exists()
     assert summary["system_events"] == [
         {"code": "O", "time_ns": 1},
@@ -95,6 +98,20 @@ def test_pipeline_rebuilds_the_hand_worked_book_from_a_gzip_file(tiny_project: P
 
     # The summary on disk is what `run` returned.
     assert json.loads(prepare.results_path().read_text()) == summary
+
+
+def test_pipeline_stops_if_an_order_was_filed_under_another_stock(
+    tiny_project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # An Add Order that names TEST but carries OTHR's stock locate code would be
+    # missing from TEST's file. The cross-check must notice.
+    stray = make.add(t(20), 901, b"B", 10, 50_000, ticker="TEST", locate=7)
+    raw = tiny_project / "raw" / "stray.gz"
+    with gzip.open(raw, "wb") as out:
+        out.write(b"".join(itch.frame(message) for message in [*miniature_day(), stray]))
+    monkeypatch.setattr(prepare, "fetch_itch_file", lambda: raw)
+    with pytest.raises(ValueError, match="6 Add Order messages name it .* holds 5"):
+        prepare.run(workers=1)
 
 
 def test_finished_stages_are_not_repeated(tiny_project: Path, monkeypatch: pytest.MonkeyPatch) -> None:

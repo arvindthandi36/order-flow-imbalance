@@ -121,7 +121,26 @@ def test_split_by_stock_keeps_each_wanted_stock_in_order(tmp_path: Path, chunk_b
     assert report.messages_by_type == {"S": 2, "R": 3, "A": 3, "I": 1, "D": 1, "E": 1}
     assert report.locate_codes == {"AAPL": 13, "MSFT": 15}
     assert report.kept_messages == {"market": 2, "AAPL": 4, "MSFT": 2}
+    assert report.add_orders_by_symbol == {"AAPL": 1, "MSFT": 1}
     assert report.ended_with_marker is False
+
+
+def test_split_by_stock_counts_add_orders_by_the_ticker_they_carry(tmp_path: Path) -> None:
+    # The second AAPL order is filed under the wrong stock locate code (14, which
+    # belongs to ZZZZ). The filter, which goes by locate code, does not keep it.
+    # The count by ticker still sees it, so the two numbers disagree: 3 named, 2 kept.
+    day = [
+        make.directory(1, "AAPL", locate=13),
+        make.directory(2, "ZZZZ", locate=14),
+        make.add(3, 1, b"B", 100, 100_000, ticker="AAPL", locate=13),
+        make.add(4, 2, b"S", 100, 100_100, ticker="AAPL", locate=14),
+        make.add(5, 3, b"S", 100, 100_200, ticker="AAPL", locate=13, mpid=b"NITE"),
+        make.add(6, 4, b"S", 100, 100_200, ticker="ZZZZ", locate=14),
+    ]
+    stream = io.BytesIO(b"".join(itch.frame(message) for message in day))
+    report = itch.split_by_stock(stream, tmp_path, ["AAPL"], chunk_bytes=7)
+    assert report.add_orders_by_symbol == {"AAPL": 3}
+    assert report.kept_messages["AAPL"] == 3  # the directory message and two of the three orders
 
 
 @pytest.mark.parametrize("chunk_bytes", [1, 7, 1 << 20])

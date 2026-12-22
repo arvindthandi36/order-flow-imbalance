@@ -160,9 +160,25 @@ def run(force: bool = False, workers: int | None = None) -> dict[str, Any]:
             reports = list(pool.map(build_stage, config.TICKERS, [force] * len(config.TICKERS)))
     print(f"order books ready in {time.perf_counter() - started:.0f} s")
 
+    # Cross-check of the split: the stock's file was filled by stock locate
+    # code. Counting Add Order messages by the ticker they carry is a second,
+    # independent way to find a stock's orders, and the two must agree.
+    add_orders = {}
+    for ticker, report in zip(config.TICKERS, reports):
+        by_type = report["itch_messages_by_type"]
+        in_stock_file = by_type.get("A", 0) + by_type.get("F", 0)
+        named_in_whole_file = split_report["add_orders_by_symbol"][ticker]
+        if in_stock_file != named_in_whole_file:
+            raise ValueError(
+                f"{ticker}: {named_in_whole_file} Add Order messages name it in the day's file "
+                f"but its own file holds {in_stock_file}"
+            )
+        add_orders[ticker] = {"named_in_whole_file": named_in_whole_file, "in_stock_file": in_stock_file}
+
     summary = {
         "source": read_manifest(config.MANIFEST_PATH)["files"].get(config.ITCH_FILENAME),
         "file": split_report,
+        "add_orders_cross_check": add_orders,
         "system_events": system_events(),
         "book_levels": config.BOOK_LEVELS,
         "stocks": dict(zip(config.TICKERS, reports)),

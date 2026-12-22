@@ -114,6 +114,9 @@ MESSAGE_LENGTHS: dict[bytes, int] = {
 # keep the message and where the next one starts.
 RECORD_HEAD = struct.Struct(">HBH")
 SYMBOL_OFFSET = 11  # in a Stock Directory message the 8-byte ticker follows the header
+# In an Add Order message the ticker comes after the header (11 bytes), the
+# order reference (8), the buy/sell letter (1) and the number of shares (4).
+ADD_SYMBOL_OFFSET = 24
 END_OF_SESSION = b"\x00\x00"  # a record of length zero: Nasdaq's "the file is complete" marker
 MARKET = "market"  # name used for messages that belong to no single stock (stock locate 0)
 
@@ -162,6 +165,7 @@ class SplitReport:
     messages_by_type: dict[str, int]  # message type letter -> count, all stocks
     locate_codes: dict[str, int]  # ticker -> that day's stock locate code
     kept_messages: dict[str, int]  # ticker (or "market") -> messages written to its file
+    add_orders_by_symbol: dict[str, int]  # ticker -> Add Order messages that carry its name
     ended_with_marker: bool  # True if the stream closed with the end-of-session record
 
 
@@ -178,12 +182,20 @@ def split_by_stock(
     original order, to `out_dir/<TICKER>.itch`. Messages that belong to no
     single stock (stock locate 0, such as "start of market hours") go to
     `out_dir/market.itch`.
+
+    Messages are chosen by their stock locate code, because most message types
+    do not carry the ticker. Add Order messages do carry it, which allows a
+    cross-check: the report counts, for each wanted ticker, the Add Order
+    messages in the whole file that name it, whatever their locate code. That
+    count must equal the number of Add Order messages in the stock's own file.
     """
     wanted_symbols = {ticker.encode("ascii").ljust(8): ticker for ticker in tickers}
     expected_length = [-1] * 256  # indexed by the type's byte value; -1 = unknown type
     for kind, length in MESSAGE_LENGTHS.items():
         expected_length[kind[0]] = length
     directory_type = STOCK_DIRECTORY[0]
+    add_types = (ADD_ORDER[0], ADD_ORDER_MPID[0])
+    adds_by_symbol = {ticker: 0 for ticker in tickers}
 
     out_dir.mkdir(parents=True, exist_ok=True)
     paths = {name: out_dir / f"{name}.itch" for name in [MARKET, *tickers]}
@@ -219,6 +231,11 @@ def split_by_stock(
                         f"expected {expected_length[kind]}: the file is out of step"
                     )
                 counts[kind] += 1
+                if kind in add_types:
+                    start = position + 2 + ADD_SYMBOL_OFFSET
+                    named = wanted_symbols.get(buffer[start : start + 8])
+                    if named is not None:
+                        adds_by_symbol[named] += 1
                 sink = sinks.get(locate)
                 if sink is None and kind == directory_type:
                     # A Stock Directory message introduces a stock: is it one of ours?
@@ -251,5 +268,6 @@ def split_by_stock(
         messages_by_type={chr(kind): count for kind, count in enumerate(counts) if count},
         locate_codes=locate_codes,
         kept_messages=kept,
+        add_orders_by_symbol=adds_by_symbol,
         ended_with_marker=ended_with_marker,
     )
