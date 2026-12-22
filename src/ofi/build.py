@@ -1,0 +1,211 @@
+"""Rebuild a stock's order book from its ITCH messages.
+
+The result is two tables with one row per event, laid out like the message and
+order book files of LOBSTER (the academic service that publishes Nasdaq books
+rebuilt from this same feed):
+
+* the message table says what happened: time, event type, order, size, price, side;
+* the order book table gives the best prices and sizes on each side straight
+  AFTER that event.
+
+Row i of one table belongs with row i of the other.
+"""
+
+from __future__ import annotations
+
+from array import array
+from collections import Counter
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+from ofi import itch
+from ofi.book import BUY, SELL, BookError, OrderBook
+
+# Event types in the message table (the same codes as LOBSTER message files).
+NEW_ORDER: int = 1  # a displayed order joins the book
+PARTIAL_CANCEL: int = 2  # part of an order is cancelled
+DELETE: int = 3  # an order is removed entirely
+EXECUTION: int = 4  # a displayed order trades, wholly or in part
+HIDDEN_EXECUTION: int = 5  # a non-displayed order trades: the displayed book is unchanged
+CROSS: int = 6  # an auction trade (opening or closing cross): the displayed book is unchanged
+TRADING_ACTION: int = 7  # trading in the stock is halted, paused or resumed
+
+MESSAGE_COLUMNS: list[str] = [
+    "time_ns",  # nanoseconds after midnight
+    "event",  # one of the event types above
+    "order_id",  # the order's reference number (0 when no displayed order is involved)
+    "size",  # shares added, cancelled, deleted or traded
+    "price",  # the order's price level, in 1/10,000 dollar (trade price for events 5 and 6)
+    "direction",  # +1 for a buy order, -1 for a sell order, 0 when it does not apply
+    "message_index",  # position of the source ITCH message in the stock's stream
+    "itch_type",  # the source message's type letter as a character code (65 = "A")
+]
+
+
+def book_columns(levels: int) -> list[str]:
+    """Column names of the order book table: ask_price_1, ask_size_1, bid_price_1, ..."""
+    return [
+        f"{side}_{field}_{level}"
+        for level in range(1, levels + 1)
+        for side in ("ask", "bid")
+        for field in ("price", "size")
+    ]
+
+
+class BookBuilder:
+    """Feeds one stock's ITCH messages into an OrderBook and records every event."""
+
+    def __init__(self, ticker: str, levels: int) -> None:
+        self.ticker = ticker
+        self.symbol_field = ticker.encode("ascii").ljust(8)  # as it appears in a message
+        self.levels = levels
+        self.book = OrderBook()
+        self.message_rows = array("q")  # flat list of 64-bit integers, one per column per event
+        self.book_rows = array("q")  # flat list of 64-bit integers, 4 * levels per event
+        self.message_index = -1
+        self.itch_type = 0
+        self.message_counts: Counter[str] = Counter()
+        self.problems: Counter[str] = Counter()
+        self.prints_at_another_price = 0
+        self.non_printable_executions = 0
+        self.trading_actions: list[dict[str, Any]] = []
+        self.crosses: list[dict[str, Any]] = []
+
+    def apply(self, message: bytes) -> None:
+        """Process one ITCH message: update the book and record what happened."""
+        kind = message[:1]
+        self.message_index += 1
+        self.itch_type = kind[0]
+        self.message_counts[kind.decode("ascii")] += 1
+        layout = itch.LAYOUTS.get(kind)
+        if layout is None:
+            return  # a message type that says nothing about orders or trades
+        fields = layout.unpack(message)
+        time_ns = itch.timestamp_ns(fields[3])
+        book = self.book
+        try:
+            if kind == itch.ADD_ORDER or kind == itch.ADD_ORDER_MPID:
+                reference, side_letter, shares, stock, price = fields[4:9]
+                self._check_stock(stock)
+                side = _side(side_letter)
+                book.add(reference, side, price, shares)
+                self._record(time_ns, NEW_ORDER, reference, shares, price, side)
+
+            elif kind == itch.ORDER_DELETE:
+                reference = fields[4]
+                side, price, shares = book.delete(reference)
+                self._record(time_ns, DELETE, reference, shares, price, side)
+
+            elif kind == itch.ORDER_REPLACE:
+                # One order is swapped for a new one with a new reference number,
+                # size and price, on the same side. That is two elementary changes,
+                # so it is recorded as two events: a deletion, then a new order.
+                old_reference, new_reference, shares, price = fields[4:8]
+                side, old_price, old_shares = book.delete(old_reference)
+                self._record(time_ns, DELETE, old_reference, old_shares, old_price, side)
+                book.add(new_reference, side, price, shares)
+                self._record(time_ns, NEW_ORDER, new_reference, shares, price, side)
+
+            elif kind == itch.ORDER_EXECUTED:
+                reference, shares = fields[4:6]
+                side, price = book.reduce(reference, shares)
+                self._record(time_ns, EXECUTION, reference, shares, price, side)
+
+            elif kind == itch.ORDER_EXECUTED_WITH_PRICE:
+                # The order traded at a price other than the one it was displayed
+                # at. The book loses the shares at the order's own price level.
+                reference, shares, _match, printable, execution_price = fields[4:9]
+                side, price = book.reduce(reference, shares)
+                self._record(time_ns, EXECUTION, reference, shares, price, side)
+                self.prints_at_another_price += execution_price != price
+                self.non_printable_executions += printable == b"N"
+
+            elif kind == itch.ORDER_CANCEL:
+                reference, shares = fields[4:6]
+                side, price = book.reduce(reference, shares)
+                self._record(time_ns, PARTIAL_CANCEL, reference, shares, price, side)
+
+            elif kind == itch.TRADE:
+                # A trade against an order that was never displayed. Since 2014
+                # the buy/sell field of this message is always "B" whatever the
+                # resting side was, so the direction is recorded as 0 (unknown).
+                reference, _side_letter, shares, stock, price = fields[4:9]
+                self._check_stock(stock)
+                self._record(time_ns, HIDDEN_EXECUTION, reference, shares, price, 0)
+
+            elif kind == itch.CROSS_TRADE:
+                shares, stock, price, _match, cross_type = fields[4:9]
+                self._check_stock(stock)
+                self._record(time_ns, CROSS, 0, shares, price, 0)
+                self.crosses.append(
+                    {"time_ns": time_ns, "type": cross_type.decode("ascii"), "shares": shares, "price": price}
+                )
+
+            elif kind == itch.TRADING_ACTION:
+                stock, state, _reserved, reason = fields[4:8]
+                self._check_stock(stock)
+                self._record(time_ns, TRADING_ACTION, 0, 0, 0, 0)
+                self.trading_actions.append(
+                    {"time_ns": time_ns, "state": state.decode("ascii"), "reason": itch.symbol(reason)}
+                )
+        except BookError as error:
+            # The message does not fit the book. Count it and carry on, so that
+            # the checks can report how often (if ever) this happens.
+            self.problems[type(error).__name__] += 1
+
+    def _check_stock(self, stock: bytes) -> None:
+        if stock != self.symbol_field:
+            raise ValueError(f"message for {stock!r} reached the book of {self.ticker}")
+
+    def _record(
+        self, time_ns: int, event: int, order_id: int, size: int, price: int, direction: int
+    ) -> None:
+        self.message_rows.extend(
+            (time_ns, event, order_id, size, price, direction, self.message_index, self.itch_type)
+        )
+        self.book_rows.extend(self.book.snapshot(self.levels))
+
+    def tables(self) -> tuple[pd.DataFrame, pd.DataFrame]:
+        """Return the message table and the order book table."""
+        messages = np.array(self.message_rows, dtype=np.int64).reshape(-1, len(MESSAGE_COLUMNS))
+        book = np.array(self.book_rows, dtype=np.int64).reshape(-1, 4 * self.levels)
+        return (
+            pd.DataFrame(messages, columns=MESSAGE_COLUMNS),
+            pd.DataFrame(book, columns=book_columns(self.levels)),
+        )
+
+    def report(self) -> dict[str, Any]:
+        """Counts gathered while building, for the data-quality checks."""
+        return {
+            "itch_messages": self.message_index + 1,
+            "itch_messages_by_type": dict(sorted(self.message_counts.items())),
+            "events": len(self.message_rows) // len(MESSAGE_COLUMNS),
+            "messages_that_did_not_fit_the_book": dict(sorted(self.problems.items())),
+            "executions_with_price_at_another_price": int(self.prints_at_another_price),
+            "executions_with_price_not_printable": int(self.non_printable_executions),
+            "orders_left_in_book": len(self.book.orders),
+            "shares_left_bid": self.book.shares_waiting(BUY),
+            "shares_left_ask": self.book.shares_waiting(SELL),
+            "trading_actions": self.trading_actions,
+            "crosses": self.crosses,
+        }
+
+
+def _side(letter: bytes) -> int:
+    if letter == b"B":
+        return BUY
+    if letter == b"S":
+        return SELL
+    raise ValueError(f"unknown buy/sell indicator {letter!r}")
+
+
+def build_from_file(path: Path, ticker: str, levels: int) -> BookBuilder:
+    """Rebuild the book of `ticker` from a file holding only its ITCH messages."""
+    builder = BookBuilder(ticker, levels)
+    with path.open("rb") as source:
+        for message in itch.read_messages(source):
+            builder.apply(message)
+    return builder
