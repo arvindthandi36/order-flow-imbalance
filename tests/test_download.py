@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import http.client
+import threading
+import time
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -12,17 +15,22 @@ import pytest
 from ofi import config
 from ofi import download as downloader
 from ofi.download import (
+    DownloadStopped,
+    check_gzip,
     download,
     download_range,
     fetch_itch_file,
     fetch_small_file,
     file_digests,
+    http_chunks,
+    only_one_download,
     part_ranges,
     read_manifest,
     record_in_manifest,
 )
 
 PAYLOAD = bytes(range(256)) * 40  # 10,240 bytes of known content
+GZIP_FILE = gzip.compress(PAYLOAD * 5, mtime=0)  # a small, sound gzip file
 
 
 def serve_payload(url: str, first_byte: int, end_byte: int) -> Iterator[bytes]:
@@ -115,8 +123,56 @@ def test_download_range_skips_a_part_that_is_already_complete(tmp_path: Path) ->
 def test_download_range_refuses_a_part_larger_than_its_range(tmp_path: Path) -> None:
     dest = tmp_path / "part.bin"
     dest.write_bytes(PAYLOAD[:501])
-    with pytest.raises(RuntimeError):
+    with pytest.raises(RuntimeError, match="delete that file"):
         download_range("https://example.invalid/file", dest, 0, 500, chunks=serve_payload)
+
+
+def test_download_range_never_writes_past_the_end_of_its_range(tmp_path: Path) -> None:
+    def sends_too_much(url: str, first_byte: int, end_byte: int) -> Iterator[bytes]:
+        yield PAYLOAD[first_byte:end_byte]
+        yield b"surplus"
+
+    dest = tmp_path / "part.bin"
+    with pytest.raises(RuntimeError, match="sent more than"):
+        download_range("https://example.invalid/file", dest, 0, 500, chunks=sends_too_much)
+    assert dest.read_bytes() == PAYLOAD[:500]  # the surplus was not written
+
+
+def test_download_range_stops_at_the_next_chunk_when_told_to(tmp_path: Path) -> None:
+    stop = threading.Event()
+
+    def one_byte_at_a_time(url: str, first_byte: int, end_byte: int) -> Iterator[bytes]:
+        for position in range(first_byte, end_byte):
+            if position == 10:
+                stop.set()  # as Ctrl-C, or the failure of another part, would
+            yield PAYLOAD[position : position + 1]
+
+    dest = tmp_path / "part.bin"
+    with pytest.raises(DownloadStopped):
+        download_range("https://example.invalid/file", dest, 0, 500, chunks=one_byte_at_a_time, stop=stop)
+    assert dest.read_bytes() == PAYLOAD[:10]  # what had arrived is kept for the next run
+
+
+def test_download_range_does_not_wait_to_retry_once_told_to_stop(tmp_path: Path) -> None:
+    stop = threading.Event()
+
+    def fails_and_stops(url: str, first_byte: int, end_byte: int) -> Iterator[bytes]:
+        stop.set()
+        raise OSError("connection reset")
+        yield b""  # unreachable, but makes this function a generator
+
+    started = time.monotonic()
+    with pytest.raises(DownloadStopped):
+        download_range(
+            "https://example.invalid/file",
+            tmp_path / "part.bin",
+            0,
+            500,
+            chunks=fails_and_stops,
+            retry_wait_s=60.0,
+            stop=stop,
+        )
+    assert time.monotonic() - started < 10  # it did not sit out the 60 second wait
 
 
 def test_download_joins_the_parts_in_order_and_removes_them(tmp_path: Path) -> None:
@@ -141,8 +197,8 @@ def test_download_reuses_parts_left_by_an_interrupted_run(tmp_path: Path) -> Non
         yield PAYLOAD[first_byte:end_byte]
 
     dest = tmp_path / "file.bin"
-    (tmp_path / "file.bin.part000").write_bytes(PAYLOAD[:5000])  # complete first part
-    (tmp_path / "file.bin.part001").write_bytes(PAYLOAD[5000:5100])  # 100 bytes of the second
+    (tmp_path / "file.bin.part-0-5000").write_bytes(PAYLOAD[:5000])  # complete first part
+    (tmp_path / "file.bin.part-5000-10000").write_bytes(PAYLOAD[5000:5100])  # 100 bytes of the second
 
     download(
         "https://example.invalid/file",
@@ -156,6 +212,44 @@ def test_download_reuses_parts_left_by_an_interrupted_run(tmp_path: Path) -> Non
     assert dest.read_bytes() == PAYLOAD
     # Part 0 was complete, part 1 resumed at byte 5100, part 2 was fetched whole.
     assert sorted(requests_seen) == [(5100, 10000), (10000, 10240)]
+
+
+def test_download_ignores_parts_made_for_other_ranges(tmp_path: Path) -> None:
+    # Left behind by a run that used parts of 2,500 bytes. Its second part holds
+    # bytes 2500-5000, which must not be mistaken for the start of another range.
+    dest = tmp_path / "file.bin"
+    (tmp_path / "file.bin.part-0-2500").write_bytes(PAYLOAD[:2500])
+    (tmp_path / "file.bin.part-2500-5000").write_bytes(PAYLOAD[2500:5000])
+
+    download(
+        "https://example.invalid/file", dest, len(PAYLOAD), chunks=serve_payload, part_bytes=5000, connections=2
+    )
+
+    assert dest.read_bytes() == PAYLOAD
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["file.bin"]  # old parts are cleared away too
+
+
+def test_download_stops_the_other_parts_when_one_fails(tmp_path: Path) -> None:
+    def first_part_fails_second_is_slow(url: str, first_byte: int, end_byte: int) -> Iterator[bytes]:
+        if first_byte == 0:
+            raise RuntimeError("server ignored the range request (HTTP 200)")
+        for position in range(first_byte, end_byte):  # 5,000 bytes at 100 a second: 50 seconds
+            time.sleep(0.01)
+            yield PAYLOAD[position : position + 1]
+
+    dest = tmp_path / "file.bin"
+    started = time.monotonic()
+    with pytest.raises(RuntimeError, match="ignored the range"):
+        download(
+            "https://example.invalid/file",
+            dest,
+            10_000,
+            chunks=first_part_fails_second_is_slow,
+            part_bytes=5000,
+            connections=2,
+        )
+    assert time.monotonic() - started < 20  # the slow part was stopped, not waited for
+    assert not dest.exists()
 
 
 def test_download_raises_when_a_part_fails(tmp_path: Path) -> None:
@@ -174,6 +268,80 @@ def test_download_raises_when_a_part_fails(tmp_path: Path) -> None:
             connections=2,
         )
     assert not dest.exists()  # no final file unless every part arrived
+
+
+class FakeRangeResponse:
+    """Stands in for the reply to a range request: status, headers, and a body read in chunks."""
+
+    def __init__(self, status: int, content_range: str, body: bytes) -> None:
+        self.status = status
+        self.headers = {"Content-Range": content_range}
+        self.body = body
+
+    def __enter__(self) -> FakeRangeResponse:
+        return self
+
+    def __exit__(self, *details: object) -> None:
+        return None
+
+    def read(self, size: int) -> bytes:
+        chunk, self.body = self.body[:size], self.body[size:]
+        return chunk
+
+
+def test_http_chunks_accepts_only_the_bytes_it_asked_for(monkeypatch: pytest.MonkeyPatch) -> None:
+    def reply_with(status: int, content_range: str) -> None:
+        monkeypatch.setattr(
+            downloader,
+            "_open",
+            lambda url, byte_range: FakeRangeResponse(status, content_range, PAYLOAD[100:300]),
+        )
+
+    reply_with(206, "bytes 100-299/10240")  # the header names the first and the LAST byte
+    assert b"".join(http_chunks("https://example.invalid/file", 100, 300)) == PAYLOAD[100:300]
+
+    reply_with(206, "bytes 0-199/10240")  # some other part of the file
+    with pytest.raises(RuntimeError, match="asked for bytes 100-299"):
+        list(http_chunks("https://example.invalid/file", 100, 300))
+
+    reply_with(200, "")  # the whole file, not a part of it
+    with pytest.raises(RuntimeError, match="ignored the range"):
+        list(http_chunks("https://example.invalid/file", 100, 300))
+
+
+def test_only_one_download_at_a_time(tmp_path: Path) -> None:
+    dest = tmp_path / "raw" / "file.gz"
+    with only_one_download(dest):
+        assert (tmp_path / "raw" / "file.gz.lock").exists()
+        with pytest.raises(RuntimeError, match="another download"):
+            with only_one_download(dest):
+                pass
+        assert (tmp_path / "raw" / "file.gz.lock").exists()  # the refused attempt left the lock alone
+    assert not (tmp_path / "raw" / "file.gz.lock").exists()
+
+    with pytest.raises(KeyError):  # the lock is released even if the download fails
+        with only_one_download(dest):
+            raise KeyError("some failure")
+    with only_one_download(dest):
+        pass
+
+
+def test_check_gzip_accepts_a_sound_file_and_refuses_damaged_ones(tmp_path: Path) -> None:
+    path = tmp_path / "file.gz"
+    path.write_bytes(GZIP_FILE)
+    check_gzip(path)  # no error
+
+    damaged = {
+        "cut short": GZIP_FILE[:-5],
+        "one byte changed": GZIP_FILE[:40] + bytes([GZIP_FILE[40] ^ 0xFF]) + GZIP_FILE[41:],
+        "two halves swapped": GZIP_FILE[60:] + GZIP_FILE[:60],
+        "not gzip at all": PAYLOAD,
+    }
+    for what, content in damaged.items():
+        path.write_bytes(content)
+        with pytest.raises(RuntimeError, match="not a sound gzip file"):
+            check_gzip(path)
+        assert path.exists(), what  # the file is left for the user to look at or delete
 
 
 # --- The manifest: what was downloaded, from where, when, and its fingerprint ---
@@ -249,17 +417,17 @@ def test_fetch_small_file_refuses_a_copy_that_changed_after_it_was_recorded(
 
 @pytest.fixture
 def fake_nasdaq(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, int]:
-    """Point the downloader at a temporary folder and a fake server that holds PAYLOAD."""
+    """Point the downloader at a temporary folder and a fake server that holds GZIP_FILE."""
     calls = {"size_requests": 0, "downloads": 0}
 
     def fake_info(url: str) -> tuple[int, str]:
         calls["size_requests"] += 1
-        return len(PAYLOAD), "Thu, 28 Mar 2019 18:26:55 GMT"
+        return len(GZIP_FILE), "Thu, 28 Mar 2019 18:26:55 GMT"
 
     def fake_download(url: str, dest: Path, total_bytes: int) -> None:
         calls["downloads"] += 1
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_bytes(PAYLOAD)
+        assert dest.with_name(dest.name + ".lock").exists()  # downloads run under the lock
+        dest.write_bytes(GZIP_FILE)
 
     monkeypatch.setattr(config, "RAW_DIR", tmp_path / "raw")
     monkeypatch.setattr(config, "MANIFEST_PATH", tmp_path / "manifest.json")
@@ -271,15 +439,28 @@ def fake_nasdaq(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, in
 def test_fetch_itch_file_downloads_and_records_the_first_time(fake_nasdaq: dict[str, int]) -> None:
     path = fetch_itch_file()
     assert path == config.RAW_DIR / config.ITCH_FILENAME
-    assert path.read_bytes() == PAYLOAD
+    assert path.read_bytes() == GZIP_FILE
+    assert sorted(entry.name for entry in config.RAW_DIR.iterdir()) == [config.ITCH_FILENAME]  # no lock left
     assert fake_nasdaq == {"size_requests": 1, "downloads": 1}
     entry = read_manifest(config.MANIFEST_PATH)["files"][config.ITCH_FILENAME]
     assert entry["source_url"] == config.ITCH_URL
     assert entry["trade_date"] == config.TRADE_DATE.isoformat()
-    assert entry["bytes"] == len(PAYLOAD)
-    assert entry["md5"] == hashlib.md5(PAYLOAD).hexdigest()
-    assert entry["sha256"] == hashlib.sha256(PAYLOAD).hexdigest()
+    assert entry["bytes"] == len(GZIP_FILE)
+    assert entry["md5"] == hashlib.md5(GZIP_FILE).hexdigest()
+    assert entry["sha256"] == hashlib.sha256(GZIP_FILE).hexdigest()
     assert entry["server_last_modified"] == "Thu, 28 Mar 2019 18:26:55 GMT"
+
+
+def test_fetch_itch_file_does_not_record_a_damaged_first_download(
+    fake_nasdaq: dict[str, int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The right size, but two pieces of the file have changed places, as could
+    # happen if parts of a download were put together wrongly.
+    scrambled = GZIP_FILE[60:] + GZIP_FILE[:60]
+    monkeypatch.setattr(downloader, "download", lambda url, dest, total_bytes: dest.write_bytes(scrambled))
+    with pytest.raises(RuntimeError, match="not a sound gzip file"):
+        fetch_itch_file()
+    assert read_manifest(config.MANIFEST_PATH) == {"files": {}}  # nothing was recorded as the reference
 
 
 def test_fetch_itch_file_needs_no_network_the_second_time(fake_nasdaq: dict[str, int]) -> None:
@@ -292,7 +473,7 @@ def test_fetch_itch_file_needs_no_network_the_second_time(fake_nasdaq: dict[str,
 
 def test_fetch_itch_file_refuses_a_file_that_changed_on_disk(fake_nasdaq: dict[str, int]) -> None:
     path = fetch_itch_file()
-    path.write_bytes(PAYLOAD[:-1] + b"!")  # same size, one byte different
+    path.write_bytes(GZIP_FILE[:-1] + b"!")  # same size, one byte different
     with pytest.raises(RuntimeError, match="does not match the fingerprint"):
         fetch_itch_file()
 
@@ -300,7 +481,7 @@ def test_fetch_itch_file_refuses_a_file_that_changed_on_disk(fake_nasdaq: dict[s
 def test_fetch_itch_file_downloads_again_if_the_file_was_deleted(fake_nasdaq: dict[str, int]) -> None:
     path = fetch_itch_file()
     path.unlink()
-    assert fetch_itch_file().read_bytes() == PAYLOAD  # the new copy matches the old record
+    assert fetch_itch_file().read_bytes() == GZIP_FILE  # the new copy matches the old record
     assert fake_nasdaq == {"size_requests": 2, "downloads": 2}
 
 
@@ -308,6 +489,6 @@ def test_fetch_itch_file_refuses_a_remote_file_of_another_size(
     fake_nasdaq: dict[str, int], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     fetch_itch_file().unlink()
-    monkeypatch.setattr(downloader, "remote_file_info", lambda url: (len(PAYLOAD) + 1, ""))
+    monkeypatch.setattr(downloader, "remote_file_info", lambda url: (len(GZIP_FILE) + 1, ""))
     with pytest.raises(RuntimeError, match="the manifest recorded"):
         fetch_itch_file()

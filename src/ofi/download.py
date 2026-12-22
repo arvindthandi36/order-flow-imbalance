@@ -5,21 +5,31 @@ Run with:  python -m ofi.download
 The file is several gigabytes and Nasdaq's server limits the speed of each
 connection, so the file is fetched in parts over a few connections at once.
 Every part resumes where it stopped if its connection drops. Nothing is
-unpacked here: the compressed file is stored as it came from Nasdaq and is only
-ever read as a stream (see ofi.itch).
+unpacked to disk: the compressed file is stored as it came from Nasdaq and is
+only ever read as a stream (see ofi.itch).
+
+How the file is known to be right. The first time, there is nothing to compare
+it with, so the file is tested against itself: a gzip file carries a checksum
+of its unpacked contents, which fails if any part of the download is damaged
+or out of place. Only then are its size and fingerprints written to the
+manifest (data/manifest.json). Every later run compares the file on disk with
+that record.
 """
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import http.client
 import json
 import shutil
 import ssl
-import time
+import threading
 import urllib.request
+import zlib
 from collections.abc import Callable, Iterator
-from concurrent.futures import ThreadPoolExecutor, wait
+from concurrent.futures import FIRST_EXCEPTION, ThreadPoolExecutor, wait
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -27,6 +37,7 @@ from typing import Any
 import certifi
 
 from ofi import config
+from ofi.files import write_json
 
 CHUNK_BYTES: int = 1 << 20  # read and write one mebibyte at a time
 PART_BYTES: int = 256 * CHUNK_BYTES  # the file is fetched in parts of 256 MiB
@@ -61,6 +72,10 @@ def http_chunks(url: str, first_byte: int, end_byte: int) -> Iterator[bytes]:
             # 206 means "partial content". Anything else means the server ignored
             # the range and is sending the whole file, which must not be appended.
             raise RuntimeError(f"server ignored the range request (HTTP {response.status})")
+        # The reply says which bytes it holds, as "bytes first-last/total".
+        sent = str(response.headers.get("Content-Range", ""))
+        if not sent.startswith(f"bytes {first_byte}-{end_byte - 1}/"):
+            raise RuntimeError(f"asked for bytes {first_byte}-{end_byte - 1} but the server sent {sent!r}")
         while chunk := response.read(CHUNK_BYTES):
             yield chunk
 
@@ -75,6 +90,10 @@ def part_ranges(total_bytes: int, part_bytes: int) -> list[tuple[int, int]]:
     ]
 
 
+class DownloadStopped(Exception):
+    """The download was told to stop (Ctrl-C, or another part failed)."""
+
+
 def download_range(
     url: str,
     dest: Path,
@@ -83,27 +102,38 @@ def download_range(
     chunks: ChunkSource = http_chunks,
     max_attempts: int = 50,
     retry_wait_s: float = 5.0,
+    stop: threading.Event | None = None,
 ) -> None:
     """Download bytes [first_byte, end_byte) of `url` into the file `dest`.
 
     Each attempt appends to `dest` starting after the bytes it already holds,
     so a dropped connection costs only a retry, not the bytes already fetched.
+    Setting the `stop` flag from another thread ends the work at the next chunk.
     """
+    stop = stop or threading.Event()
     wanted = end_byte - first_byte
     for attempt in range(1, max_attempts + 1):
         have = dest.stat().st_size if dest.exists() else 0
         if have == wanted:
             return
         if have > wanted:
-            raise RuntimeError(f"{dest} holds {have} bytes but its range is only {wanted}")
+            raise RuntimeError(
+                f"{dest} holds {have} bytes but its range is only {wanted}: delete that file and start again"
+            )
         try:
             with dest.open("ab") as out:
                 for chunk in chunks(url, first_byte + have, end_byte):
+                    if stop.is_set():
+                        raise DownloadStopped(dest.name)
+                    have += len(chunk)
+                    if have > wanted:  # never write past the end of the range
+                        raise RuntimeError(f"the server sent more than bytes {first_byte}-{end_byte - 1}")
                     out.write(chunk)
         except (OSError, http.client.HTTPException) as error:
             # Network failures: refused or reset connections, timeouts, a body cut short.
             print(f"{dest.name}, attempt {attempt}: {error!r}; resuming", flush=True)
-            time.sleep(retry_wait_s)
+            if stop.wait(retry_wait_s):  # waits, but returns at once (True) when told to stop
+                raise DownloadStopped(dest.name) from None
     if dest.stat().st_size != wanted:
         raise RuntimeError(f"{dest} is incomplete after {max_attempts} attempts")
 
@@ -120,18 +150,36 @@ def download(
     """Download `url` to `dest` in parts, several parts at a time, then join them."""
     dest.parent.mkdir(parents=True, exist_ok=True)
     ranges = part_ranges(total_bytes, part_bytes)
-    parts = [dest.with_name(f"{dest.name}.part{number:03d}") for number in range(len(ranges))]
+    # A part's name states the bytes it is for, so a part left behind by an
+    # interrupted run can only ever be continued for exactly the same range.
+    parts = [
+        dest.with_name(f"{dest.name}.part-{first_byte}-{end_byte}") for first_byte, end_byte in ranges
+    ]
 
+    stop = threading.Event()
     with ThreadPoolExecutor(max_workers=connections) as pool:
         jobs = [
-            pool.submit(download_range, url, part, first_byte, end_byte, chunks)
+            pool.submit(download_range, url, part, first_byte, end_byte, chunks, stop=stop)
             for part, (first_byte, end_byte) in zip(parts, ranges)
         ]
-        while wait(jobs, timeout=progress_every_s).not_done:
-            fetched = sum(part.stat().st_size for part in parts if part.exists())
-            print(f"fetched {fetched:,} of {total_bytes:,} bytes", flush=True)
-        for job in jobs:
-            job.result()  # re-raises the error if a part failed
+        try:
+            while True:
+                # Wake up when everything is done, when a part fails, or after a while.
+                finished, running = wait(jobs, timeout=progress_every_s, return_when=FIRST_EXCEPTION)
+                for job in finished:
+                    job.result()  # re-raises the error if that part failed
+                if not running:
+                    break
+                fetched = sum(part.stat().st_size for part in parts if part.exists())
+                print(f"fetched {fetched:,} of {total_bytes:,} bytes", flush=True)
+        finally:
+            # Reached on success, when a part fails and on Ctrl-C alike. Parts
+            # still running stop at their next chunk and parts not yet started
+            # are cancelled, so the program ends promptly. What was fetched
+            # stays on disk for the next run to continue.
+            stop.set()
+            for job in jobs:
+                job.cancel()
 
     # Join the parts in order under a temporary name, then rename: the final
     # file name only ever refers to a complete file.
@@ -143,15 +191,55 @@ def download(
     if joined.stat().st_size != total_bytes:
         raise RuntimeError(f"joined file is {joined.stat().st_size} bytes, expected {total_bytes}")
     joined.replace(dest)
-    for part in parts:
-        part.unlink()
+    # Remove the parts, including any left over from a run with other ranges.
+    for leftover in dest.parent.glob(f"{dest.name}.part-*"):
+        leftover.unlink()
+
+
+@contextmanager
+def only_one_download(dest: Path) -> Iterator[None]:
+    """Hold a lock file next to `dest` so that two downloads never write the same parts."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    lock = dest.with_name(dest.name + ".lock")
+    try:
+        lock.open("x").close()  # "x" creates the file and fails if it already exists
+    except FileExistsError:
+        raise RuntimeError(
+            f"{lock} exists, so another download of this file seems to be running. "
+            "If none is (for example after a crash), delete that file and start again."
+        ) from None
+    try:
+        yield
+    finally:
+        lock.unlink()
+
+
+def check_gzip(path: Path) -> None:
+    """Read a gzip file to its end, which tests it against the checksum it carries.
+
+    The last eight bytes of a gzip file hold a checksum (CRC-32) and the length
+    of the unpacked contents. Python's gzip module compares both when it
+    reaches the end, and raises an error if the file is damaged or cut short.
+    Nothing is written: the unpacked bytes are discarded as they are read.
+    """
+    try:
+        with gzip.open(path, "rb") as source:
+            while source.read(16 * CHUNK_BYTES):
+                pass
+    except (OSError, EOFError, zlib.error) as error:
+        raise RuntimeError(
+            f"{path} is not a sound gzip file ({error!r}). The download is damaged: "
+            "delete that file and run the download again."
+        ) from None
 
 
 def file_digests(path: Path) -> dict[str, str]:
     """Return the MD5 and SHA-256 fingerprints of a file as hex strings.
 
     SHA-256 is the fingerprint this project relies on. MD5 is recorded as well
-    because it is the checksum Nasdaq publishes next to its sample files.
+    because Nasdaq's folder lists an ".md5sum" file next to each sample file.
+    Its server did not hand those files out when this was written (HTTP 404),
+    so the recorded MD5 is there for anyone who obtains one to compare.
     """
     md5 = hashlib.md5()
     sha256 = hashlib.sha256()
@@ -174,8 +262,7 @@ def record_in_manifest(path: Path, name: str, entry: dict[str, Any]) -> None:
     """Add one file's entry to the manifest, keeping every other entry."""
     manifest = read_manifest(path)
     manifest["files"][name] = entry
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+    write_json(path, manifest, sort_keys=True)
 
 
 def modified_at_utc(path: Path) -> str:
@@ -216,10 +303,11 @@ def fetch_small_file(url: str, dest: Path, manifest_path: Path, name: str) -> by
 def fetch_itch_file() -> Path:
     """Make sure the study day's ITCH file is on disk, verified and recorded.
 
-    First run: download, fingerprint, and write the manifest entry (source link,
-    download time, size, checksums). Later runs need no network: the file on
-    disk is checked against the recorded fingerprint. If the file has been
-    deleted it is downloaded again and must match the record.
+    First run: download, test the file against the checksum it carries,
+    fingerprint it, and write the manifest entry (source link, download time,
+    size, fingerprints). Later runs need no network: the file on disk is
+    checked against the recorded fingerprint. If the file has been deleted it
+    is downloaded again and must match the record.
     """
     dest = config.RAW_DIR / config.ITCH_FILENAME
     recorded = read_manifest(config.MANIFEST_PATH)["files"].get(config.ITCH_FILENAME)
@@ -232,15 +320,21 @@ def fetch_itch_file() -> Path:
             )
         if not (dest.exists() and dest.stat().st_size == total_bytes):
             print(f"downloading {config.ITCH_URL} ({total_bytes:,} bytes)", flush=True)
-            download(config.ITCH_URL, dest, total_bytes)
+            with only_one_download(dest):
+                download(config.ITCH_URL, dest, total_bytes)
 
-    print("computing checksums", flush=True)
+    if recorded is None:
+        print("testing the file against its own checksum", flush=True)
+        check_gzip(dest)
+    print("computing fingerprints", flush=True)
     digests = file_digests(dest)
     if recorded is not None:
         if recorded["sha256"] != digests["sha256"]:
             raise RuntimeError(
                 f"{dest.name} does not match the fingerprint recorded in the manifest: "
-                f"expected {recorded['sha256']}, got {digests['sha256']}"
+                f"expected {recorded['sha256']}, got {digests['sha256']}. Either the copy on disk is "
+                "damaged (delete it and run again) or Nasdaq has changed the file since it was "
+                "recorded (then the saved results describe a file that can no longer be downloaded)."
             )
     else:
         record_in_manifest(
