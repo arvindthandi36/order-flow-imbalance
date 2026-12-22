@@ -2,9 +2,9 @@
 
 Run with:  python -m ofi.day_choice
 
-Nasdaq publishes a handful of full trading days as sample files. This script
-checks each of them against three public sources and writes the outcome to
-results/day_choice.json:
+Nasdaq publishes some full trading days as sample files. This script checks
+every one whose name states its date against three public sources and writes
+the outcome to results/day_choice.json:
 
 * Nasdaq's sample folder listing: which days exist and how big the files are;
 * the Federal Reserve's lists of FOMC meetings (the committee that sets US
@@ -16,6 +16,10 @@ results/day_choice.json:
 A day passes the screen if it is a Tuesday, Wednesday or Thursday, is not a day
 of an FOMC meeting, and none of the five companies filed an Item 2.02 report on
 that day or within one business day of it.
+
+The screen is a first filter, not a full news check: it knows nothing about
+other scheduled releases (inflation or jobs figures, for example), company
+news, or the day after a Fed decision. More than one day can pass it.
 """
 
 from __future__ import annotations
@@ -29,6 +33,9 @@ from typing import Any
 from ofi import config
 from ofi.download import fetch_small_file
 
+# The Federal Reserve lists recent years' meetings on one calendar page, and
+# gives each older year a page of its own.
+FED_CALENDAR_URL: str = "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
 FED_MEETINGS_URL: str = "https://www.federalreserve.gov/monetarypolicy/fomchistorical{year}.htm"
 SEC_FILINGS_URL: str = "https://data.sec.gov/submissions/{name}"
 
@@ -43,28 +50,57 @@ SEC_COMPANY_NUMBERS: dict[str, str] = {
 }
 EARNINGS_ITEM: str = "2.02"
 MIDWEEK: tuple[str, ...] = ("Tuesday", "Wednesday", "Thursday")
-MONTHS: dict[str, int] = {
+MONTH_NUMBERS: dict[str, int] = {
     name: number
     for number, name in enumerate(
-        ["January", "February", "March", "April", "May", "June", "July", "August", "September",
-         "October", "November", "December"],
-        start=1,
+        ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], start=1
     )
-}  # fmt: skip
+}
 
 
-def parse_listing(page: str) -> list[dict[str, Any]]:
-    """Find the daily sample files in Nasdaq's folder listing.
+def month_number(name: str) -> int:
+    """The number of a month from its English name or abbreviation ("April", "Apr")."""
+    return MONTH_NUMBERS[name[:3]]
 
-    The files are named MMDDYYYY.NASDAQ_ITCH50.gz and the listing shows each
-    file's size in bytes just before its link.
+
+def plain_text(fragment: str) -> str:
+    """The text of a piece of a web page: tags removed, runs of spaces made single."""
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", "", fragment))).strip()
+
+
+def parse_listing(page: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Sort the files in Nasdaq's folder listing into day files and the rest.
+
+    A day file holds one full day of ITCH 5.0 messages. Nasdaq has named such
+    files in two ways that state the date:
+
+        MMDDYYYY.NASDAQ_ITCH50.gz    for example 03272019.NASDAQ_ITCH50.gz
+        SMMDDYY-v50.txt.gz           for example S071321-v50.txt.gz
+
+    Returns the day files, sorted by date, and then every other file in the
+    folder with the reason it is left out of the screen. Small companion files
+    (checksums ending ".md5sum", markers ending ".done") and sub-folders are
+    ignored. The listing shows each file's size in bytes just before its link.
     """
-    found = re.findall(r'(\d+)\s+<A HREF="[^"]*">((\d{2})(\d{2})(\d{4})\.NASDAQ_ITCH50\.gz)</A>', page)
-    files = [
-        {"file": name, "date": date(int(year), int(month), int(day)), "bytes": int(size)}
-        for size, name, month, day, year in found
-    ]
-    return sorted(files, key=lambda entry: entry["date"])
+    day_files: list[dict[str, Any]] = []
+    left_out: list[dict[str, Any]] = []
+    for size, name in re.findall(r'(\d+)\s+<A HREF="[^"]*">([^<]+)</A>', page):
+        if name.endswith((".md5sum", ".done")):
+            continue
+        entry: dict[str, Any] = {"file": name, "bytes": int(size)}
+        long_name = re.fullmatch(r"(\d{2})(\d{2})(\d{4})\.NASDAQ_ITCH50\.gz", name)
+        short_name = re.fullmatch(r"S(\d{2})(\d{2})(\d{2})-v50\.txt\.gz", name)
+        if long_name:
+            month, day, year = (int(part) for part in long_name.groups())
+            day_files.append({**entry, "date": date(year, month, day)})
+        elif short_name:
+            month, day, year = (int(part) for part in short_name.groups())
+            day_files.append({**entry, "date": date(2000 + year, month, day)})
+        elif re.fullmatch(r"itch50_\d{2}_\d{2}\.gz", name):
+            left_out.append({**entry, "reason": "the name gives a month and a day but no year"})
+        else:
+            left_out.append({**entry, "reason": "not named as a full day of ITCH 5.0 messages"})
+    return sorted(day_files, key=lambda entry: entry["date"]), left_out
 
 
 def parse_fed_meetings(page: str) -> list[dict[str, Any]]:
@@ -72,20 +108,53 @@ def parse_fed_meetings(page: str) -> list[dict[str, Any]]:
 
     Headings look like "January 29-30 Meeting - 2019", "April/May 30-1 Meeting
     - 2019" (a meeting that starts in one month and ends in the next) and
-    "October 4 (unscheduled) - 2019".
+    "October 4 (unscheduled) - 2019". A heading that cannot be read stops the
+    script: skipping it could let a meeting day pass the screen unnoticed.
     """
     meetings = []
     for raw in re.findall(r"<h5[^>]*>(.*?)</h5>", page, flags=re.DOTALL | re.IGNORECASE):
-        heading = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", "", raw))).strip()
+        heading = plain_text(raw)
         match = re.fullmatch(
             r"([A-Za-z]+)(?:/([A-Za-z]+))? (\d{1,2})(?:-(\d{1,2}))? (.*) - (\d{4})", heading
         )
         if match is None:
-            continue
+            raise ValueError(f"cannot read the Federal Reserve heading {heading!r}")
         first_month, last_month, first_day, last_day, kind, year = match.groups()
-        start = date(int(year), MONTHS[first_month], int(first_day))
-        end = date(int(year), MONTHS[last_month or first_month], int(last_day or first_day))
+        start = date(int(year), month_number(first_month), int(first_day))
+        end = date(int(year), month_number(last_month or first_month), int(last_day or first_day))
         meetings.append({"heading": heading, "kind": kind, "first_day": start, "last_day": end})
+    return meetings
+
+
+def parse_fed_calendar(page: str) -> list[dict[str, Any]]:
+    """Read the Federal Reserve's meeting calendar page, which covers recent years.
+
+    Each year has a panel headed, for example, "2025 FOMC Meetings". In it
+    every meeting has a month ("January", or "Apr/May" for a meeting that
+    starts in one month and ends in the next) and its days: "28-29", "18-19*"
+    (the star marks a meeting with economic projections), "30-1", or
+    "22 (notation vote)". Anything that cannot be read stops the script.
+    """
+    meetings = []
+    # With one group in the pattern, re.split returns
+    # [text before the first panel, year, panel, year, panel, ...].
+    pieces = re.split(r"<h4>\s*<a[^>]*>(\d{4}) FOMC Meetings</a>\s*</h4>", page)
+    for year, panel in zip(pieces[1::2], pieces[2::2]):
+        months = re.findall(r"fomc-meeting__month[^>]*>(.*?)</div>", panel, flags=re.DOTALL)
+        days = re.findall(r"fomc-meeting__date[^>]*>(.*?)</div>", panel, flags=re.DOTALL)
+        if not months or len(months) != len(days):
+            raise ValueError(f"cannot read the {year} panel of the Federal Reserve calendar")
+        for month_text, day_text in zip(map(plain_text, months), map(plain_text, days)):
+            heading = f"{month_text} {day_text} - {year}"
+            match = re.fullmatch(r"(\d{1,2})(?:-(\d{1,2}))?\*?(?: \((.+)\))?", day_text)
+            if match is None or not re.fullmatch(r"[A-Za-z]+(/[A-Za-z]+)?", month_text):
+                raise ValueError(f"cannot read the Federal Reserve calendar entry {heading!r}")
+            first_day, last_day, note = match.groups()
+            first_month, _, last_month = month_text.partition("/")
+            start = date(int(year), month_number(first_month), int(first_day))
+            end = date(int(year), month_number(last_month or first_month), int(last_day or first_day))
+            kind = f"({note})" if note else "Meeting"
+            meetings.append({"heading": heading, "kind": kind, "first_day": start, "last_day": end})
     return meetings
 
 
@@ -161,17 +230,28 @@ def company_earnings_dates(ticker: str, first: date, last: date) -> list[date]:
     return sorted(filed for filed in dates if first <= filed <= last)
 
 
+def fed_meetings(years: list[int]) -> list[dict[str, Any]]:
+    """The FOMC meetings of the given years, from whichever page lists each year."""
+    calendar = parse_fed_calendar(fetch("fed_calendar.html", FED_CALENDAR_URL).decode("utf-8", "replace"))
+    meetings: list[dict[str, Any]] = []
+    for year in years:
+        in_year = [meeting for meeting in calendar if meeting["first_day"].year == year]
+        if not in_year:  # a year that has left the calendar page has a page of its own
+            page = fetch(f"fed_meetings_{year}.html", FED_MEETINGS_URL.format(year=year))
+            in_year = parse_fed_meetings(page.decode("utf-8", "replace"))
+        if not in_year:
+            raise ValueError(f"no FOMC meetings found for {year}")
+        meetings += in_year
+    return meetings
+
+
 def run() -> dict[str, Any]:
-    """Screen every sample day and write results/day_choice.json."""
+    """Screen every dated sample day and write results/day_choice.json."""
     listing = fetch("nasdaq_sample_folder.html", config.ITCH_FOLDER_URL)
-    files = parse_listing(listing.decode("utf-8", "replace"))
+    files, left_out = parse_listing(listing.decode("utf-8", "replace"))
     days = [entry["date"] for entry in files]
     first, last = min(days) - timedelta(days=7), max(days) + timedelta(days=7)
-
-    meetings: list[dict[str, Any]] = []
-    for year in sorted({day.year for day in days}):
-        page = fetch(f"fed_meetings_{year}.html", FED_MEETINGS_URL.format(year=year))
-        meetings += parse_fed_meetings(page.decode("utf-8", "replace"))
+    meetings = fed_meetings(sorted({day.year for day in days}))
     earnings = {ticker: company_earnings_dates(ticker, first, last) for ticker in config.TICKERS}
 
     screened = [
@@ -183,6 +263,7 @@ def run() -> dict[str, Any]:
         "by any of the five companies within one business day",
         "tickers": list(config.TICKERS),
         "days": screened,
+        "files_not_screened": left_out,
         "days_that_pass": [entry["date"] for entry in screened if entry["passes"]],
         "chosen": config.TRADE_DATE.isoformat(),
         "fed_meetings": [
@@ -201,11 +282,15 @@ def run() -> dict[str, Any]:
 
 
 if __name__ == "__main__":
-    for entry in run()["days"]:
+    outcome = run()
+    for entry in outcome["days"]:
         reasons = []
         if not entry["midweek"]:
             reasons.append(f"a {entry['weekday']}")
         reasons += entry["fed_meetings_that_day"]
         reasons += [f"{e['ticker']} earnings filed {e['filed']}" for e in entry["earnings_within_one_business_day"]]
         verdict = "PASSES" if entry["passes"] else "fails: " + "; ".join(reasons)
-        print(f"{entry['date']} {entry['weekday']:<9} {entry['bytes']:>13,} bytes  {verdict}")
+        print(f"{entry['date']} {entry['weekday']:<9} {entry['bytes']:>14,} bytes  {verdict}")
+    for entry in outcome["files_not_screened"]:
+        print(f"not screened: {entry['file']} ({entry['bytes']:,} bytes): {entry['reason']}")
+    print(f"days that pass: {', '.join(outcome['days_that_pass'])}; chosen: {outcome['chosen']}")
