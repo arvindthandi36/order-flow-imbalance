@@ -356,6 +356,16 @@ def test_record_in_manifest_keeps_the_other_entries(tmp_path: Path) -> None:
     assert read_manifest(manifest) == {"files": {"first": {"bytes": 3}, "second": {"bytes": 2}}}
 
 
+def test_a_damaged_manifest_stops_the_run_with_an_explanation(tmp_path: Path) -> None:
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text('{"files": {"first": {"bytes"')  # cut short
+    with pytest.raises(RuntimeError, match="not valid JSON"):
+        read_manifest(manifest)
+    with pytest.raises(RuntimeError, match="not valid JSON"):
+        record_in_manifest(manifest, "second", {"bytes": 2})
+    assert manifest.read_text() == '{"files": {"first": {"bytes"'  # and it is not overwritten
+
+
 class FakeResponse:
     """Stands in for an open HTTP response: usable in a `with` block, has read()."""
 

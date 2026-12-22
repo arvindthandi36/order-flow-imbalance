@@ -253,7 +253,13 @@ def file_digests(path: Path) -> dict[str, str]:
 def read_manifest(path: Path) -> dict[str, Any]:
     """Load the manifest of downloaded files, or an empty one if none exists yet."""
     if path.exists():
-        loaded: dict[str, Any] = json.loads(path.read_text())
+        try:
+            loaded: dict[str, Any] = json.loads(path.read_text())
+        except json.JSONDecodeError as error:
+            raise RuntimeError(
+                f"{path} is not valid JSON ({error}). It records every file that was downloaded "
+                "and is kept in git: restore the last committed version, then run again."
+            ) from None
         return loaded
     return {"files": {}}
 

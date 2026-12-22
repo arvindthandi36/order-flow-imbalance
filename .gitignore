@@ -3,6 +3,9 @@ data/raw/
 data/interim/
 data/processed/
 
+# Files that were still being written when a run was interrupted
+*.partial
+
 # Python environment and caches
 .venv/
 __pycache__/

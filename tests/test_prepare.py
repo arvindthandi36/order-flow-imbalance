@@ -205,6 +205,18 @@ def test_a_split_that_was_interrupted_is_done_again(tiny_project: Path, monkeypa
     assert len(calls) == 2
 
 
+@pytest.mark.parametrize("damaged", ['{"made_with": {"settings"', "[]", ""])
+def test_a_damaged_split_report_is_treated_as_no_report(
+    tiny_project: Path, monkeypatch: pytest.MonkeyPatch, damaged: str
+) -> None:
+    calls = count_calls(tiny_project, monkeypatch)
+    first = prepare.run(workers=1)
+    prepare.split_report_path().write_text(damaged)  # cut short, the wrong shape, or empty
+    assert prepare.run(workers=1) == first  # no crash: the split was simply done again
+    assert len(calls) == 2
+    assert json.loads(prepare.split_report_path().read_text())["report"] == first["file"]
+
+
 def test_force_redoes_the_split(tiny_project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     calls = count_calls(tiny_project, monkeypatch)
     first = prepare.run(workers=1)

@@ -98,8 +98,11 @@ def split_stage(force: bool = False) -> dict[str, Any]:
     made_with = {"settings": split_settings(), "code_sha256": SPLIT_CODE_SHA256}
     outputs = [stock_file(name) for name in (itch.MARKET, *config.TICKERS)]
     if not force and split_report_path().exists() and all(path.exists() for path in outputs):
-        cached: dict[str, Any] = json.loads(split_report_path().read_text())
-        if cached.get("made_with") == made_with:
+        try:
+            cached = json.loads(split_report_path().read_text())
+        except json.JSONDecodeError:
+            cached = None  # a damaged report says nothing: the split is done again
+        if isinstance(cached, dict) and cached.get("made_with") == made_with:
             earlier: dict[str, Any] = cached["report"]
             return earlier
     # The report is written last and removed first, so that a run that is
