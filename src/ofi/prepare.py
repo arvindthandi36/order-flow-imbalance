@@ -6,8 +6,8 @@ Stages:
 
 1. download  data/raw/itch/<day>.NASDAQ_ITCH50.gz            (ofi.download)
 2. split     data/interim/<TICKER>.itch and market.itch      (ofi.itch)
-3. build     data/processed/<TICKER>_message.parquet and
-             data/processed/<TICKER>_orderbook.parquet       (ofi.build)
+3. build     data/processed/<day>/<TICKER>_message.parquet and
+             data/processed/<day>/<TICKER>_orderbook.parquet (ofi.build)
 4. check     results/order_books.json                        (ofi.book_checks)
 
 The download and the split are slow (minutes), so their results are kept and
@@ -39,8 +39,9 @@ import pandas as pd
 from ofi import config, itch
 from ofi.book_checks import check_tables
 from ofi.build import CROSS, build_from_file
+from ofi.days import table_paths
 from ofi.download import fetch_itch_file, read_manifest
-from ofi.files import write_json
+from ofi.files import write_json, write_table
 
 EVENT_NAMES: dict[int, str] = {
     1: "new_order",
@@ -61,14 +62,6 @@ def stock_file(ticker: str) -> Path:
 def split_report_path() -> Path:
     """Where the split stage records what it saw in the whole file."""
     return config.INTERIM_DIR / "split_report.json"
-
-
-def table_paths(ticker: str) -> tuple[Path, Path]:
-    """Where the build stage puts a stock's message table and order book table."""
-    return (
-        config.PROCESSED_DIR / f"{ticker}_message.parquet",
-        config.PROCESSED_DIR / f"{ticker}_orderbook.parquet",
-    )
 
 
 def results_path() -> Path:
@@ -153,7 +146,7 @@ class StockJob:
 
 def stock_job(ticker: str) -> StockJob:
     """The job for one stock under the current settings."""
-    message_path, book_path = table_paths(ticker)
+    message_path, book_path = table_paths(config.ITCH_DAY, ticker)
     return StockJob(
         ticker=ticker,
         source=stock_file(ticker),
@@ -169,12 +162,7 @@ def build_stage(job: StockJob) -> dict[str, Any]:
     """Rebuild one stock's order book and save its two tables."""
     builder = build_from_file(job.source, job.ticker, job.levels)
     for table, path in zip(builder.tables(), (job.message_path, job.book_path)):
-        # Written under a temporary name and renamed when complete, so that a
-        # table on disk is never half-written.
-        path.parent.mkdir(parents=True, exist_ok=True)
-        partial = path.with_name(path.name + ".partial")
-        table.to_parquet(partial, index=False)
-        partial.replace(path)
+        write_table(table, path)
     return builder.report()
 
 

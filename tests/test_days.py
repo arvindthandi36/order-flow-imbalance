@@ -1,0 +1,66 @@
+"""Tests for the one place that knows where each day's tables are kept."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+from ofi import config
+from ofi.days import COMMON_COLUMNS, DESCRIPTIONS, load_tables, save_tables, table_paths
+
+
+@pytest.fixture
+def processed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.setattr(config, "PROCESSED_DIR", tmp_path / "processed")
+    return tmp_path / "processed"
+
+
+def two_rows() -> tuple[pd.DataFrame, pd.DataFrame]:
+    """A stock that had two events: a buy order, then a sell order one cent above it."""
+    messages = pd.DataFrame(
+        [[36_000_000_000_000, 1, 11, 100, 100_000, 1], [36_000_000_000_500, 1, 12, 300, 100_100, -1]],
+        columns=COMMON_COLUMNS,
+    )
+    book = pd.DataFrame(
+        [[9_999_999_999, 0, 100_000, 100], [100_100, 300, 100_000, 100]],
+        columns=["ask_price_1", "ask_size_1", "bid_price_1", "bid_size_1"],
+    )
+    return messages, book
+
+
+def test_each_day_has_its_own_folder(processed: Path) -> None:
+    assert table_paths("2019-03-27", "AAPL") == (
+        processed / "2019-03-27" / "AAPL_message.parquet",
+        processed / "2019-03-27" / "AAPL_orderbook.parquet",
+    )
+    assert table_paths("2012-06-21", "AAPL")[0] == processed / "2012-06-21" / "AAPL_message.parquet"
+
+
+def test_every_day_is_described() -> None:
+    assert set(DESCRIPTIONS) == set(config.DAYS)
+
+
+def test_tables_come_back_as_they_were_saved(processed: Path) -> None:
+    messages, book = two_rows()
+    save_tables(messages, book, "2012-06-21", "TEST")
+    loaded_messages, loaded_book = load_tables("2012-06-21", "TEST")
+    pd.testing.assert_frame_equal(loaded_messages, messages)
+    pd.testing.assert_frame_equal(loaded_book, book)
+    # Saving one day does not touch the other.
+    assert not table_paths("2019-03-27", "TEST")[0].exists()
+
+
+def test_tables_of_different_lengths_are_refused(processed: Path) -> None:
+    messages, book = two_rows()
+    with pytest.raises(ValueError, match="2 message rows but 1 order book rows"):
+        save_tables(messages, book.iloc[:1], "2012-06-21", "TEST")
+    # Nothing was written.
+    assert not table_paths("2012-06-21", "TEST")[0].exists()
+
+    # Tables that do not belong together on disk are refused when read.
+    save_tables(messages, book, "2012-06-21", "TEST")
+    book.iloc[:1].to_parquet(table_paths("2012-06-21", "TEST")[1], index=False)
+    with pytest.raises(ValueError, match="has 2 rows but .* has 1"):
+        load_tables("2012-06-21", "TEST")

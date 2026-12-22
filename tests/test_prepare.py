@@ -14,6 +14,7 @@ import pytest
 
 import messages as make
 from ofi import build, config, itch, prepare
+from ofi.days import table_paths
 from ofi.files import write_json
 from test_build import EXPECTED_BOOK, EXPECTED_MESSAGES, HAND_WORKED, P1000, P1001, P1002, P1003, t
 
@@ -78,7 +79,7 @@ def test_pipeline_rebuilds_the_hand_worked_book_from_a_gzip_file(tiny_project: P
     ]
 
     # The saved tables are the hand-worked tables plus the closing cross.
-    message_path, book_path = prepare.table_paths("TEST")
+    message_path, book_path = table_paths(config.ITCH_DAY, "TEST")
     message_table = pd.read_parquet(message_path)
     book_table = pd.read_parquet(book_path)
     # (The message index is one higher here: the stock's stream now starts with
@@ -153,7 +154,7 @@ def test_the_tables_follow_the_settings_without_a_new_split(
     tiny_project: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     prepare.run(workers=1)
-    _, book_path = prepare.table_paths("TEST")
+    _, book_path = table_paths(config.ITCH_DAY, "TEST")
     assert len(pd.read_parquet(book_path).columns) == 8  # 2 levels x 4 columns
 
     # More book levels: the tables are rebuilt, and the split is still valid.
@@ -260,8 +261,8 @@ def test_separate_processes_use_the_settings_in_force(tiny_project: Path, monkey
     monkeypatch.setattr(config, "MARKET_OPEN_S", 36_007)
     monkeypatch.setattr(config, "MARKET_CLOSE_S", 36_010)
     summary = prepare.run(workers=2)
-    _, book_path = prepare.table_paths("TEST")
-    assert book_path.parent == tiny_project / "processed"
+    _, book_path = table_paths(config.ITCH_DAY, "TEST")
+    assert book_path.parent == tiny_project / "processed" / "2019-03-27"  # the day's own folder
     assert len(pd.read_parquet(book_path).columns) == 8  # 2 levels x 4 columns
     checks = summary["stocks"]["TEST"]["checks"]
     assert (checks["events_regular_hours"], checks["executions_regular_hours"]) == (4, 0)

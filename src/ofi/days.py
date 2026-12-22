@@ -1,0 +1,71 @@
+"""The two days studied, in one shape.
+
+Each stock on each day is described by two tables with one row per event:
+
+* the message table says what happened (time, event type, order, size, price, side);
+* the order book table gives the best prices and sizes on each side straight
+  AFTER that event.
+
+Row i of one table belongs with row i of the other. The tables of 27 March 2019
+are rebuilt here from Nasdaq's ITCH file (ofi.prepare). Those of 21 June 2012
+were rebuilt by LOBSTER and are read from its sample files (ofi.lobster). Both
+are saved in the same layout, so every later step reads either day with the
+same code and never needs to know where a table came from.
+
+Columns that both days have
+---------------------------
+time_ns    nanoseconds after midnight (Eastern time)
+event      1 new order, 2 partial cancellation, 3 deletion, 4 execution of a
+           displayed order, 5 execution of a hidden order, 6 auction trade,
+           7 trading halt or resumption
+order_id   the order's reference number
+size       shares
+price      in 1/10,000 dollar
+direction  +1 for a buy order, -1 for a sell order: the side of the order that
+           was RESTING in the book. An execution with direction -1 is a sell
+           order being lifted, so the aggressor was a buyer.
+
+The order book table has, for each level from 1 (the best) outwards:
+ask_price, ask_size, bid_price, bid_size.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pandas as pd
+
+from ofi import config
+from ofi.files import write_table
+
+# The columns every day's message table has, in this order.
+COMMON_COLUMNS: list[str] = ["time_ns", "event", "order_id", "size", "price", "direction"]
+
+DESCRIPTIONS: dict[str, str] = {
+    config.ITCH_DAY: "order books rebuilt in this repository from Nasdaq's TotalView-ITCH file",
+    config.LOBSTER_DAY: "order books rebuilt by LOBSTER, read from its free sample files",
+}
+
+
+def table_paths(day: str, ticker: str) -> tuple[Path, Path]:
+    """Where a stock's message table and order book table for one day are kept."""
+    folder = config.PROCESSED_DIR / day
+    return folder / f"{ticker}_message.parquet", folder / f"{ticker}_orderbook.parquet"
+
+
+def save_tables(messages: pd.DataFrame, book: pd.DataFrame, day: str, ticker: str) -> None:
+    """Save a stock's two tables for one day."""
+    if len(messages) != len(book):
+        raise ValueError(f"{len(messages)} message rows but {len(book)} order book rows")
+    for table, path in zip((messages, book), table_paths(day, ticker)):
+        write_table(table, path)
+
+
+def load_tables(day: str, ticker: str) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Read a stock's message table and order book table for one day."""
+    message_path, book_path = table_paths(day, ticker)
+    messages = pd.read_parquet(message_path)
+    book = pd.read_parquet(book_path)
+    if len(messages) != len(book):
+        raise ValueError(f"{message_path} has {len(messages)} rows but {book_path} has {len(book)}")
+    return messages, book
