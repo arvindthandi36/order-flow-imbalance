@@ -16,6 +16,12 @@ OPEN_NS = 34_200 * 10**9  # 09:30:00
 CLOSE_NS = 57_600 * 10**9  # 16:00:00
 
 
+def at(clock: str) -> int:
+    """Nanoseconds after midnight of a time written as HH:MM:SS."""
+    hours, minutes, seconds = (int(part) for part in clock.split(":"))
+    return (hours * 3600 + minutes * 60 + seconds) * 10**9
+
+
 def tables(messages: list[bytes], levels: int = 2) -> tuple[pd.DataFrame, pd.DataFrame, BookBuilder]:
     builder = BookBuilder("TEST", levels)
     for message in messages:
@@ -117,6 +123,89 @@ def test_executions_are_split_by_session() -> None:
     assert checks["executions_at_best_regular_hours"] == 1
 
 
+def test_the_regular_session_runs_from_the_open_up_to_but_not_including_the_close() -> None:
+    # A day arranged so that every count comes out differently if either end of
+    # the session is put in the wrong place. After each message the book is
+    # written as  asks | bids  (best level first).
+    before = OPEN_NS - 10  # ten nanoseconds before the opening bell
+    half_second = 455_000_000  # an auction print typically comes a fraction of a second after the bell
+    checks = run_checks(
+        *tables(
+            [
+                # --- before the open ---
+                #  0. order 1: SELL 100 @ 10.02        10.02 x100            | -
+                make.add(before, 1, b"S", 100, P1002),
+                #  1. order 2: SELL 100 @ 10.03        10.02 x100, 10.03 x100 | -
+                make.add(before + 1, 2, b"S", 100, P1003),
+                #  2. order 2 executed for 40 at 10.03 while 10.02 is on offer: NOT at the best price
+                #                                      10.02 x100, 10.03 x60 | -
+                make.executed(before + 2, 2, 40),
+                # --- the regular session: 09:30:00 exactly is inside ---
+                #  3. order 3: BUY 100 @ 10.00         (asks unchanged)      | 10.00 x100
+                make.add(OPEN_NS, 3, b"B", 100, P1000),
+                #  4. order 4: BUY 100 @ 10.01                               | 10.01 x100, 10.00 x100
+                make.add(OPEN_NS + 1, 4, b"B", 100, P1001),
+                #  5. order 1 executed for 30 at the best ask, 10.02
+                #                                      10.02 x70, 10.03 x60  | 10.01 x100, 10.00 x100
+                make.executed(at("12:00:00"), 1, 30),
+                #  6. order 4 executed "with price" for 20 at the best bid, 10.01, in the session's last nanosecond
+                #                                                            | 10.01 x80, 10.00 x100
+                make.executed_with_price(CLOSE_NS - 1, 4, 20, P1001),
+                # --- 16:00:00 exactly is outside, and so is everything after it ---
+                #  7. order 4 executed for its last 80 at the best bid       | 10.00 x100
+                make.executed(CLOSE_NS, 4, 80),
+                #  8. order 2 executed "with price" for 10 at 10.03 while 10.02 is on offer: NOT at the best
+                #                                      10.02 x70, 10.03 x50  | 10.00 x100
+                make.executed_with_price(CLOSE_NS + 1, 2, 10, P1003),
+                #  9. order 5: BUY 100 @ 10.02: bid 10.02 = ask 10.02, LOCKED
+                #                                      10.02 x70, 10.03 x50  | 10.02 x100, 10.00 x100
+                make.add(CLOSE_NS + 2, 5, b"B", 100, P1002),
+                # 10. order 6: BUY 100 @ 10.03: bid 10.03 > ask 10.02, CROSSED
+                #                                      10.02 x70, 10.03 x50  | 10.03 x100, 10.02 x100, (10.00 x100)
+                make.add(CLOSE_NS + half_second, 6, b"B", 100, P1003),
+                # 11. order 1 deleted: bid 10.03 = ask 10.03, LOCKED again
+                #                                      10.03 x50             | 10.03 x100, 10.02 x100, (10.00 x100)
+                make.delete(CLOSE_NS + 10**9, 1),
+                # 12. order 2 deleted: no asks are left
+                #                                      -                     | 10.03 x100, 10.02 x100, (10.00 x100)
+                make.delete(CLOSE_NS + 2 * 10**9, 2),
+            ]
+        )
+    )
+    assert checks == {
+        "events": 13,
+        "events_regular_hours": 4,  # messages 3 to 6
+        "states": 13,
+        "states_regular_hours": 4,
+        "times_out_of_order": 0,
+        "executions_regular_hours": 1,  # message 5
+        "executions_at_best_regular_hours": 1,
+        "executions_outside_regular_hours": 2,  # messages 2 and 7
+        "executions_at_best_outside_regular_hours": 1,  # message 7 only
+        "executions_with_price_regular_hours": 1,  # message 6
+        "executions_with_price_at_best_regular_hours": 1,
+        "executions_with_price_outside_regular_hours": 1,  # message 8
+        "executions_with_price_at_best_outside_regular_hours": 0,
+        "rows_crossed_regular_hours": 0,
+        "rows_locked_regular_hours": 0,
+        "rows_crossed_outside_regular_hours": 1,  # after message 10
+        "rows_locked_outside_regular_hours": 2,  # after messages 9 and 11
+        # The book was locked or crossed only after the close: no time inside the session.
+        "ns_crossed_or_locked_regular_hours": 0,
+        "states_without_bid_regular_hours": 0,  # the three states without a bid come before the open
+        "states_without_ask_regular_hours": 0,  # the one without an ask comes after the close
+        "rows_with_levels_out_of_order": 0,
+        "rows_with_bad_sizes": 0,
+        # Inside the session only the state after message 3 has fewer than two
+        # levels on a side. The thin books after the close are not counted.
+        "states_regular_hours_without_level_2": 1,
+        "rows_differing_from_replayed_messages": 0,
+        "removals_exceeding_shares_at_price": 0,
+        "shares_left_gap_bid": 0,  # 400 added, 20 + 80 executed, 300 left
+        "shares_left_gap_ask": 0,  # 200 added, 40 + 30 + 10 executed and 70 + 50 deleted, none left
+    }
+
+
 def test_a_crossed_or_locked_book_is_counted_with_its_duration() -> None:
     message_table, book_table, builder = tables(
         [
@@ -165,12 +254,6 @@ def test_a_table_that_disagrees_with_the_builder_shows_a_gap_in_shares_left() ->
     )
     assert checks["shares_left_gap_bid"] == 30
     assert checks["shares_left_gap_ask"] == 0
-
-
-def at(clock: str) -> int:
-    """Nanoseconds after midnight of a time written as HH:MM:SS."""
-    hours, minutes, seconds = (int(part) for part in clock.split(":"))
-    return (hours * 3600 + minutes * 60 + seconds) * 10**9
 
 
 def test_time_crossed_or_locked_counts_only_the_part_inside_regular_hours() -> None:

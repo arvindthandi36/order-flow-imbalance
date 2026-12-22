@@ -153,9 +153,13 @@ def check_tables(
     #    The book BEFORE event i is row i - 1 of the order book table.
     #    Two ITCH messages report such a trade, and they are counted separately:
     #    "E" (Order Executed) is a trade at the order's displayed price, the
-    #    normal case; "C" (Order Executed With Price) is a trade at another
-    #    price, as in the opening and closing auctions, where orders resting at
-    #    many different prices all trade at the single auction price.
+    #    normal case; "C" (Order Executed With Price) states the trade price
+    #    itself, which may differ from the displayed one. An auction, where
+    #    orders resting at many prices all trade at one price, is one way that
+    #    happens, but not the only one, so nothing is assumed about why.
+    #    The test is the same for both: was the order's own price level the
+    #    best on its side just before the trade? (How many "C" trades printed
+    #    at another price is counted by the builder: see its report.)
     itch_type = messages["itch_type"].to_numpy()
     best_bid_before = np.concatenate(([EMPTY_BID_PRICE], best_bid[:-1]))
     best_ask_before = np.concatenate(([EMPTY_ASK_PRICE], best_ask[:-1]))
