@@ -8,7 +8,7 @@ import pytest
 import messages as make
 from ofi.book import EMPTY_ASK_PRICE as NO_ASK
 from ofi.book import EMPTY_BID_PRICE as NO_BID
-from ofi.book_checks import check_tables
+from ofi.book_checks import check_tables, compare_with_replay
 from ofi.build import BookBuilder
 from test_build import HAND_WORKED, P1000, P1001, P1002, P1003, t
 
@@ -36,6 +36,8 @@ def test_hand_worked_sequence_passes_every_check() -> None:
     assert checks == {
         "events": 13,
         "events_regular_hours": 13,  # all thirteen happen just after 10:00
+        "states": 12,  # one per message: the two rows of the replace are one state
+        "states_regular_hours": 12,
         "times_out_of_order": 0,
         "executions_regular_hours": 2,  # messages 6 and 12 ("E")
         "executions_at_best_regular_hours": 2,  # each at the best ask of the moment, 10.02
@@ -50,13 +52,16 @@ def test_hand_worked_sequence_passes_every_check() -> None:
         "rows_crossed_outside_regular_hours": 0,
         "rows_locked_outside_regular_hours": 0,
         "ns_crossed_or_locked_regular_hours": 0,
-        "rows_one_sided_regular_hours": 1,  # after message 1 there are no asks yet
+        "states_without_bid_regular_hours": 0,
+        "states_without_ask_regular_hours": 1,  # after message 1 there are no asks yet
         "rows_with_levels_out_of_order": 0,
         "rows_with_bad_sizes": 0,
-        # Two levels on BOTH sides exist only after message 5, 6 and 7.
-        "rows_regular_hours_without_level_2": 10,
-        "share_conservation_gap_bid": 0,
-        "share_conservation_gap_ask": 0,
+        # Two levels on BOTH sides exist only after messages 5, 6 and 7: 12 - 3 = 9.
+        "states_regular_hours_without_level_2": 9,
+        "rows_differing_from_replayed_messages": 0,
+        "removals_exceeding_shares_at_price": 0,
+        "shares_left_gap_bid": 0,
+        "shares_left_gap_ask": 0,
     }
 
 
@@ -152,14 +157,133 @@ def test_a_gap_between_empty_levels_is_out_of_order() -> None:
     assert checks["rows_with_levels_out_of_order"] == 1
 
 
-def test_missing_shares_show_up_as_a_conservation_gap() -> None:
+def test_a_table_that_disagrees_with_the_builder_shows_a_gap_in_shares_left() -> None:
     message_table, book_table, builder = tables(HAND_WORKED)
     report = builder.report()
     checks = check_tables(
         message_table, book_table, report["shares_left_bid"] - 30, report["shares_left_ask"], OPEN_NS, CLOSE_NS
     )
-    assert checks["share_conservation_gap_bid"] == 30
-    assert checks["share_conservation_gap_ask"] == 0
+    assert checks["shares_left_gap_bid"] == 30
+    assert checks["shares_left_gap_ask"] == 0
+
+
+def at(clock: str) -> int:
+    """Nanoseconds after midnight of a time written as HH:MM:SS."""
+    hours, minutes, seconds = (int(part) for part in clock.split(":"))
+    return (hours * 3600 + minutes * 60 + seconds) * 10**9
+
+
+def test_time_crossed_or_locked_counts_only_the_part_inside_regular_hours() -> None:
+    def seconds_locked_or_crossed(messages: list[bytes]) -> float:
+        return run_checks(*tables(messages, levels=1))["ns_crossed_or_locked_regular_hours"] / 10**9
+
+    ask = make.add(at("08:00:00"), 1, b"S", 100, P1002)
+    # Locked from one second before the open until one second after it: 1 second counts.
+    assert seconds_locked_or_crossed(
+        [ask, make.add(at("09:29:59"), 2, b"B", 100, P1002), make.delete(at("09:30:01"), 2)]
+    ) == 1
+    # Locked from one second before the close until 16:30: again 1 second counts.
+    assert seconds_locked_or_crossed(
+        [ask, make.add(at("15:59:59"), 2, b"B", 100, P1002), make.delete(at("16:30:00"), 2)]
+    ) == 1
+    # Crossed from 08:00 to 17:00, with an unrelated event at noon: the whole session, 6.5 hours.
+    assert seconds_locked_or_crossed(
+        [
+            ask,
+            make.add(at("08:00:00"), 2, b"B", 100, P1003),
+            make.add(at("12:00:00"), 3, b"S", 100, P1003),
+            make.delete(at("17:00:00"), 2),
+        ]
+    ) == 6.5 * 3600
+    # Locked at 15:00 and never undone: the last row lasts for the rest of the day, 1 hour.
+    assert seconds_locked_or_crossed([ask, make.add(at("15:00:00"), 2, b"B", 100, P1002)]) == 3600
+
+
+def test_the_row_in_the_middle_of_a_replace_is_not_a_state_of_the_market() -> None:
+    checks = run_checks(
+        *tables(
+            [
+                make.add(t(1), 1, b"B", 100, P1000),
+                make.add(t(2), 2, b"S", 100, P1002),
+                # The only bid is replaced. For one row the table shows no bid at
+                # all, but at Nasdaq the swap is one step: there was always a bid.
+                make.replace(t(3), 1, 3, 100, P1001),
+                make.delete(t(4), 3),  # now the bid really is gone
+            ],
+            levels=1,
+        )
+    )
+    assert checks["events"] == 5
+    assert checks["states"] == 4
+    assert checks["states_without_bid_regular_hours"] == 1  # only after the last message
+    assert checks["states_without_ask_regular_hours"] == 1  # only after the first message
+
+
+def test_an_empty_book_counts_as_missing_both_sides() -> None:
+    checks = run_checks(*tables([make.add(t(1), 1, b"B", 100, P1000), make.delete(t(2), 1)], levels=1))
+    assert checks["states_without_bid_regular_hours"] == 1
+    assert checks["states_without_ask_regular_hours"] == 2
+
+
+def test_replaying_the_messages_gives_back_the_hand_worked_book() -> None:
+    message_table, book_table, _ = tables(HAND_WORKED)
+    assert compare_with_replay(message_table, book_table) == (0, 0)
+    # The same in chunks of four rows (13 rows = 4 + 4 + 4 + 1).
+    assert compare_with_replay(message_table, book_table, chunk_rows=4) == (0, 0)
+
+
+def test_a_wrong_size_in_the_book_table_is_noticed_by_the_replay() -> None:
+    message_table, book_table, builder = tables(HAND_WORKED)
+    book_table.loc[5, "ask_size_1"] += 1  # one share too many on one row
+    book_table.loc[10, "bid_size_1"] = 8  # 80 is right
+    assert compare_with_replay(message_table, book_table) == (2, 0)
+    assert compare_with_replay(message_table, book_table, chunk_rows=4) == (2, 0)
+    # Every other check still passes: prices are in order and sizes are positive.
+    checks = run_checks(message_table, book_table, builder)
+    assert checks["rows_differing_from_replayed_messages"] == 2
+    assert checks["rows_with_bad_sizes"] == checks["rows_with_levels_out_of_order"] == 0
+    assert checks["shares_left_gap_bid"] == checks["shares_left_gap_ask"] == 0
+
+
+def test_a_book_row_that_did_not_follow_its_event_is_noticed_by_the_replay() -> None:
+    message_table, book_table, _ = tables(HAND_WORKED)
+    book_table.iloc[6] = book_table.iloc[5]  # the cancellation (message 7) left the book as it was
+    assert compare_with_replay(message_table, book_table) == (1, 0)
+
+    message_table, book_table, _ = tables(HAND_WORKED)
+    book_table.loc[11, "ask_size_1"] = 30  # the hidden trade (message 11) changed the displayed book
+    assert compare_with_replay(message_table, book_table) == (1, 0)
+
+
+def test_wrong_sizes_in_the_message_table_are_noticed_by_the_replay() -> None:
+    message_table, book_table, builder = tables(HAND_WORKED)
+    # Order 1 (buy 100 @ 10.00) is recorded as 130 shares both when it joins
+    # (row 0) and when it is deleted (row 9). Shares in and out still balance,
+    # but rows 0 to 8 of the book show 30 shares fewer than the messages imply.
+    message_table.loc[[0, 9], "size"] = 130
+    checks = run_checks(message_table, book_table, builder)
+    assert checks["shares_left_gap_bid"] == 0
+    assert checks["rows_differing_from_replayed_messages"] == 9
+    assert checks["removals_exceeding_shares_at_price"] == 0
+
+
+def test_a_removal_of_more_shares_than_wait_at_its_price_is_counted() -> None:
+    # Message 12 executes the last 60 shares at 10.02. Record it as 61. The
+    # replay empties the level either way, so every row still matches: only the
+    # count of oversized removals shows that something is wrong.
+    message_table, book_table, _ = tables(HAND_WORKED)
+    message_table.loc[12, "size"] = 61
+    assert compare_with_replay(message_table, book_table) == (0, 1)
+
+    # Message 6 executes 150 of the 300 shares at 10.02. Record it as 301. The
+    # replay empties the level there and then, so the three later removals at
+    # 10.02 (messages 7, 10 and 12) are oversized as well: four in all. The
+    # book table goes on showing asks at 10.02 until message 12 takes the last
+    # of them, so the rows of messages 6 to 11 do not match: seven rows, since
+    # the replace (message 8) has two.
+    message_table, book_table, _ = tables(HAND_WORKED)
+    message_table.loc[5, "size"] = 301
+    assert compare_with_replay(message_table, book_table) == (7, 4)
 
 
 def test_time_running_backwards_is_counted() -> None:

@@ -93,8 +93,8 @@ def test_pipeline_rebuilds_the_hand_worked_book_from_a_gzip_file(tiny_project: P
         {"time_ns": t(13), "type": "C", "shares": 5_000, "price": P1001, "best_bid": 100_000, "best_ask": 100_300}
     ]
     assert stock["checks"]["executions_at_best_regular_hours"] == 2
-    assert stock["checks"]["share_conservation_gap_bid"] == 0
-    assert stock["checks"]["share_conservation_gap_ask"] == 0
+    assert stock["checks"]["shares_left_gap_bid"] == 0
+    assert stock["checks"]["shares_left_gap_ask"] == 0
 
     # The summary on disk is what `run` returned.
     assert json.loads(prepare.results_path().read_text()) == summary

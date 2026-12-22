@@ -9,6 +9,14 @@ rebuilt from this same feed):
   AFTER that event.
 
 Row i of one table belongs with row i of the other.
+
+One ITCH message makes one row, with one exception. A Replace message swaps
+an order for a new one, which is two changes to the book, so it makes two
+rows: the old order's deletion, then the new order. Both rows carry the same
+time and the same message_index. The book shown on the first of them (old
+order gone, new order not yet in) never existed at Nasdaq, where the swap is
+a single step. Anything that asks "what did the market look like after this
+message?" must therefore read the LAST row of each message_index.
 """
 
 from __future__ import annotations
