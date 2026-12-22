@@ -1,0 +1,33 @@
+"""Tests for the single command that rebuilds everything."""
+
+from __future__ import annotations
+
+import pytest
+
+from ofi import day_checks, day_choice, lobster, prepare, profile, run_all
+
+
+def test_the_steps_run_in_the_order_in_which_each_needs_the_one_before(monkeypatch: pytest.MonkeyPatch) -> None:
+    called: list[str] = []
+    for step in (day_choice, prepare, lobster, day_checks, profile):
+        monkeypatch.setattr(step, "run", lambda name=step.__name__: called.append(name))
+    run_all.run()
+    # The order books and LOBSTER's tables must exist before they are checked and measured.
+    assert called == ["ofi.day_choice", "ofi.prepare", "ofi.lobster", "ofi.day_checks", "ofi.profile"]
+    assert [step for step, _ in run_all.STEPS] == [day_choice, prepare, lobster, day_checks, profile]
+
+
+def test_a_step_that_fails_stops_the_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    called: list[str] = []
+
+    def broken() -> None:
+        raise RuntimeError("the download needs a login")
+
+    monkeypatch.setattr(day_choice, "run", lambda: called.append("day_choice"))
+    monkeypatch.setattr(prepare, "run", lambda: called.append("prepare"))
+    monkeypatch.setattr(lobster, "run", broken)
+    monkeypatch.setattr(day_checks, "run", lambda: called.append("day_checks"))
+    monkeypatch.setattr(profile, "run", lambda: called.append("profile"))
+    with pytest.raises(RuntimeError, match="needs a login"):
+        run_all.run()
+    assert called == ["day_choice", "prepare"]  # nothing after the failed step was run

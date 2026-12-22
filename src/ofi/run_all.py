@@ -1,0 +1,47 @@
+"""Rebuild every result and figure from the source data with one command.
+
+Run with:  python -m ofi.run_all
+
+The steps run in this order, each reading what the ones before it wrote:
+
+1. ofi.day_choice   screen Nasdaq's sample days and confirm the one studied
+2. ofi.prepare      Nasdaq's file -> the five order books of 27 March 2019, checked
+3. ofi.lobster      LOBSTER's sample files -> the tables of 21 June 2012
+4. ofi.day_checks   both days through the same checks
+5. ofi.profile      the session minute by minute, and its figure
+
+Each step writes its numbers to the results folder. On a first run the source
+files are downloaded (Nasdaq's file is 5.5 GB) and their addresses, download
+times and fingerprints are recorded in data/manifest.json. Later runs need no
+network: each file on disk is checked against its recorded fingerprint.
+"""
+
+from __future__ import annotations
+
+import time
+from types import ModuleType
+
+from ofi import day_checks, day_choice, lobster, prepare, profile
+
+# Each step is a module with a run() function that takes no arguments.
+STEPS: tuple[tuple[ModuleType, str], ...] = (
+    (day_choice, "screen Nasdaq's sample days"),
+    (prepare, "rebuild and check the order books of the main day"),
+    (lobster, "read LOBSTER's sample files for the second day"),
+    (day_checks, "put both days through the same checks"),
+    (profile, "measure the session minute by minute and draw it"),
+)
+
+
+def run() -> None:
+    """Run every step in order. A step that fails stops the run."""
+    started = time.perf_counter()
+    for number, (step, purpose) in enumerate(STEPS, start=1):
+        name = step.__name__.rpartition(".")[2]
+        print(f"[{number}/{len(STEPS)}] {name}: {purpose}", flush=True)
+        step.run()
+    print(f"all {len(STEPS)} steps finished in {time.perf_counter() - started:.0f} s")
+
+
+if __name__ == "__main__":
+    run()
