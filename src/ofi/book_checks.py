@@ -44,11 +44,13 @@ import numpy as np
 import pandas as pd
 
 from ofi.book import BUY, EMPTY_ASK_PRICE, EMPTY_BID_PRICE, SELL
-from ofi.build import DELETE, EXECUTION, NEW_ORDER, PARTIAL_CANCEL
+from ofi.build import CROSS, DELETE, EXECUTION, HIDDEN_EXECUTION, NEW_ORDER, PARTIAL_CANCEL, TRADING_ACTION
 from ofi.quotes import off_tick
 
 # The events that take displayed shares out of the book.
 REMOVALS: frozenset[int] = frozenset({PARTIAL_CANCEL, DELETE, EXECUTION})
+# The events that leave the displayed book as it was.
+NO_CHANGE: frozenset[int] = frozenset({HIDDEN_EXECUTION, CROSS, TRADING_ACTION})
 
 
 def best_on_own_side_before(direction: np.ndarray, book: pd.DataFrame) -> np.ndarray:
@@ -57,11 +59,12 @@ def best_on_own_side_before(direction: np.ndarray, book: pd.DataFrame) -> np.nda
     The book before event i is row i - 1 of the order book table. A buy order
     is compared with the best bid, a sell order with the best ask. For the
     first row there is no row before, and the result is the price of an empty
-    level, which no order's price equals.
+    level, which no order's price equals. The same goes for a row whose
+    direction is neither a buy nor a sell.
     """
     best_bid_before = np.concatenate(([EMPTY_BID_PRICE], book["bid_price_1"].to_numpy()[:-1]))
     best_ask_before = np.concatenate(([EMPTY_ASK_PRICE], book["ask_price_1"].to_numpy()[:-1]))
-    return np.where(direction == BUY, best_bid_before, best_ask_before)
+    return np.where(direction == BUY, best_bid_before, np.where(direction == SELL, best_ask_before, EMPTY_ASK_PRICE))
 
 
 def crossed_and_locked(book: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
@@ -416,8 +419,10 @@ def _explained(
         change = size
     elif event in REMOVALS:
         change = -size
-    else:
+    elif event in NO_CHANGE:
         return before == after  # a hidden trade, an auction trade or a halt: the book stays as it was
+    else:
+        return False  # not an event type this project knows
     if size <= 0 or price <= 0:
         return False
     if direction == SELL:

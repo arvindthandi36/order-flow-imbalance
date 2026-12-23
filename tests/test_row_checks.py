@@ -120,6 +120,27 @@ def test_a_message_that_does_not_fit_its_row_is_marked(column: str, value: int) 
     assert marked(messages, book) == [5]
 
 
+@pytest.mark.parametrize(
+    ("row", "column", "value"),
+    [
+        # Rows 4 and 9 are orders that join out of sight, and row 7 is a hidden trade: in all
+        # three the book rightly stays as it was, so only the message itself can give the row away.
+        (4, "size", 0),  # an order of no shares
+        (4, "size", -400),
+        (9, "price", 0),  # an order at no price
+        (9, "direction", 0),  # an order that is neither a buy nor a sell
+        (7, "event", 8),  # an event type that does not exist
+        (7, "event", 0),
+        # Row 6 executes the 220 shares at 10.02, and the book shows the level gone.
+        (6, "size", 221),  # one share more than was there
+    ],
+)
+def test_an_impossible_message_is_marked_whatever_the_book_shows(row: int, column: str, value: int) -> None:
+    messages, book = tables(SOUND)
+    messages.loc[row, column] = value
+    assert marked(messages, book) == [row]
+
+
 def test_a_hidden_trade_a_halt_or_an_auction_must_leave_the_book_alone() -> None:
     # Row 7 is a hidden trade, row 15 a halt, row 16 an auction trade. Take one share off the
     # best ask in that row alone: the row is marked, and so is the row after it (if there is
@@ -356,6 +377,18 @@ def test_an_execution_is_compared_with_the_best_price_just_before_it() -> None:
     )
     checks = checks_between(messages, book, 0, 4, None)
     assert (checks["executions"], checks["executions_at_best"], checks["executions_with_no_row_before"]) == (2, 1, 0)
+
+
+def test_an_execution_with_no_side_is_never_at_the_best_price() -> None:
+    for price in (100_200, 100_000):  # the best ask, then the best bid
+        messages, book = tables(
+            [
+                ((HIDDEN, 1, 100_100, 0), (100_200, 100, 100_000, 100)),
+                ((EXECUTION, 10, price, 0), (100_200, 100, 100_000, 100)),
+            ]
+        )
+        checks = checks_between(messages, book, 0, 2, None)
+        assert (checks["executions"], checks["executions_at_best"]) == (1, 0)
 
 
 def test_a_trade_listed_twice_is_counted_by_its_mark_and_by_how_it_looks() -> None:
