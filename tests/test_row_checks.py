@@ -148,6 +148,26 @@ def test_an_event_of_no_shares_is_marked_even_at_a_visible_level() -> None:
         assert marked(*tables([*start, (message, unchanged)])) == [4]
 
 
+@pytest.mark.parametrize(
+    ("message", "second_level"),
+    [
+        # A sell order priced at the mark of an empty ask place, and a buy order at the mark of an empty bid place.
+        ((NEW, 100, NA, SELL), (NA, 100, NB, 0)),
+        ((NEW, 100, NB, BUY), (NA, 0, NB, 100)),
+        ((DELETE, 100, NA, SELL), (NA, 0, NB, 0)),
+        ((EXECUTION, 100, NB, BUY), (NA, 0, NB, 0)),
+    ],
+)
+def test_an_order_priced_at_the_mark_of_an_empty_place_is_marked(
+    message: tuple[int, int, int, int], second_level: tuple[int, int, int, int]
+) -> None:
+    start = SOUND[:3]  # one ask level, 10.02 x 250, and one bid level, 10.00 x 100: each side has a free place
+    best = start[-1][1][:4]
+    # No book can explain such an order: not one that shows its shares in the free place, and not an unchanged one.
+    assert marked(*tables([*start, (message, (*best, *second_level))])) == [3]
+    assert marked(*tables([*start, (message, (*best, NA, 0, NB, 0))])) == [3]
+
+
 def test_more_shares_cannot_leave_a_level_than_it_holds() -> None:
     # After row 4 the asks are 10.02 x 250 and 10.03 x 300, with 10.05 x 400 out of sight.
     # A deletion of 301 shares at 10.03 is impossible, even if the book shows the level gone.
@@ -513,6 +533,15 @@ def test_a_trade_listed_twice_is_counted_by_its_mark_and_by_how_it_looks() -> No
     # Two executions that name no side are not "on opposite sides".
     messages.loc[[1, 2], "direction"] = 0
     assert checks_between(messages, book, 0, 8, None)["executions_straight_after_one_on_the_other_side"] == 0
+
+
+def test_only_executions_are_counted_as_marked_not_printable() -> None:
+    messages, book = tables(SOUND)
+    # Row 5 is a partial cancellation and row 7 a hidden trade. Neither is an execution, whatever its mark says.
+    messages.loc[[5, 7], "printable"] = 0
+    assert checks_between(messages, book, 0, 17, None)["executions_marked_not_printable"] == 0
+    messages.loc[6, "printable"] = 0  # row 6 is the execution
+    assert checks_between(messages, book, 0, 17, None)["executions_marked_not_printable"] == 1
 
 
 def test_one_order_trading_with_two_is_counted_at_every_change_of_side() -> None:

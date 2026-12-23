@@ -16,7 +16,9 @@ import pytest
 
 from ofi import config, day_checks
 from ofi.days import save_tables
-from test_row_checks import SOUND, tables
+from ofi.book import EMPTY_ASK_PRICE as NA
+from ofi.book import EMPTY_BID_PRICE as NB
+from test_row_checks import BUY, EXECUTION, SOUND, tables
 
 HALF_MINUTE = 30 * 10**9
 
@@ -210,3 +212,24 @@ def test_main_prints_one_line_for_each_stretch_of_each_day(two_days: Path, capsy
     )
     assert printed[7].startswith("written to ") and printed[7].endswith("day_checks.json")
     assert len(printed) == 8
+
+
+def test_main_leaves_an_execution_in_the_first_row_out_of_those_that_can_be_compared(
+    two_days: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The second day's table now begins with an execution, which has no book before it to be compared
+    # with. A second execution follows it, at the best bid that the first row shows.
+    rows: list[tuple[tuple[int, int, int, int], tuple[int, ...]]] = [
+        ((EXECUTION, 50, 100_000, BUY), (100_200, 100, 100_000, 50, NA, 0, NB, 0)),
+        ((EXECUTION, 50, 100_000, BUY), (100_200, 100, NB, 0, NA, 0, NB, 0)),
+    ]
+    save_tables(*spaced(rows), "2012-06-21", "TEST")
+    day_checks.main()
+    printed = capsys.readouterr().out.splitlines()
+    assert printed[4] == "2012-06-21: order books rebuilt by LOBSTER, read from its free sample files"
+    # Two executions are counted, but only the second can be compared with the book before it.
+    assert printed[5] == (
+        "  regular_hours: 2 rows, of which 0 are order events that change no visible level; "
+        "executions at the best price 1 of the 1 that can be compared (1 more are the first row of a table); "
+        "rows not explained by their event 0; crossed 0; locked 0; best quote off the tick 0"
+    )

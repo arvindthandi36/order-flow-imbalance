@@ -434,6 +434,8 @@ def _explained(
         own, other, key = 2, 0, -price
     else:
         return False
+    if key == _NO_LEVEL:
+        return False  # the price is the mark of an empty place, which no order can have
     if (before[other], before[other + 1]) != (after[other], after[other + 1]):
         return False  # the other side of the book changed
     expected = _side_after(before[own], before[own + 1], key, change)
