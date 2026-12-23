@@ -33,6 +33,9 @@ CONTEXT = "#c2c2c2"  # lines that are background to the main one
 SHADE = "#efefef"  # stretches of time that are left out
 MAIN = "#257de0"  # the line the figure is about
 
+# How a value is drawn that has no neighbour to be joined to by a line: a dot in the line's colour.
+LONE_DOT: dict[str, Any] = {"marker": "o", "markersize": 4, "markeredgewidth": 0}
+
 STYLE: dict[Any, Any] = {  # matplotlib settings, by name
     "font.family": "sans-serif",
     "font.sans-serif": ["Helvetica Neue", "Helvetica", "Arial", "DejaVu Sans"],
@@ -185,12 +188,27 @@ def session_profile_panels(profile: pd.DataFrame, bin_minutes: int) -> list[Pane
     return panels
 
 
+def standing_alone(values: pd.Series) -> list[int]:
+    """The positions of the values that can be drawn but have no neighbour that can.
+
+    A value can be drawn if it is known and above zero. A line joins each such
+    value to the next one. One with nothing drawn on either side of it, or at
+    an end of the series with nothing drawn beside it, is joined to nothing,
+    so a line alone would leave it out of the picture.
+    """
+    drawn = (values > 0).to_numpy()
+    beside = np.concatenate(([False], drawn, [False]))
+    return [int(place) for place in np.flatnonzero(drawn & ~beside[:-2] & ~beside[2:])]
+
+
 def values_not_drawn(panels: list[Panel]) -> dict[str, int]:
     """How many of the stocks' values the figure cannot show, by reason.
 
     A value of zero has no place on a logarithmic scale. A value that is not
     known has no place on any: nothing was quoted in the step, no change in
     the mid price is known in it, or the stock's own average is zero or unknown.
+    Every other value is shown: as part of a line, or as a dot where it has no
+    neighbour to be joined to (standing_alone).
     """
     return {
         "values_of_zero_not_drawn": sum(int((panel.stocks == 0).sum().sum()) for panel in panels),
@@ -202,7 +220,9 @@ def draw_session_profile(panels: list[Panel], bin_minutes: int) -> Figure:
     """Draw the panels of session_profile_panels as one figure.
 
     The vertical scale is logarithmic: half and double are the same distance
-    from 1. Values of zero cannot be placed on it and are left out.
+    from 1. Values of zero cannot be placed on it and are left out. A value
+    with nothing drawn on either side of it is drawn as a dot, because a line
+    needs two points. That holds for the stocks' lines and for the median.
     """
     open_minute, start_minute, end_minute, close_minute = session_minutes()
     days = list(dict.fromkeys(panel.day for panel in panels))  # each day once, in the order of the panels
@@ -221,9 +241,15 @@ def draw_session_profile(panels: list[Panel], bin_minutes: int) -> Figure:
                     if right > left:
                         axis.axvspan(left / 60, right / 60, color=SHADE, linewidth=0, zorder=0)
                 axis.axhline(1, color=SECOND_INK, linewidth=1.5, dashes=(4, 2.7), zorder=1)
+                # A dot (LONE_DOT) is drawn only at the places standing_alone names.
                 for ticker in lines.columns:
-                    axis.plot(panel.hours, lines[ticker], color=CONTEXT, linewidth=1, zorder=2)
-                axis.plot(panel.hours, panel.median.where(panel.median > 0), color=MAIN, linewidth=2, zorder=3)
+                    alone = standing_alone(lines[ticker])
+                    axis.plot(
+                        panel.hours, lines[ticker], color=CONTEXT, linewidth=1, zorder=2, markevery=alone, **LONE_DOT
+                    )
+                median = panel.median.where(panel.median > 0)
+                alone = standing_alone(median)
+                axis.plot(panel.hours, median, color=MAIN, linewidth=2, zorder=3, markevery=alone, **LONE_DOT)
                 lowest = min(lowest, float(lines.min().min()))
                 highest = max(highest, float(lines.max().max()))
                 axis.grid(True, axis="y", zorder=0)
@@ -304,13 +330,14 @@ def session_profile_figure(profile: pd.DataFrame, path: Path, bin_minutes: int) 
     """Draw how spread, depth, trading and price moves change through the session on each day.
 
     The numbers come from session_profile_panels and the drawing from
-    draw_session_profile. Returns how many values could not be drawn, by
-    reason (values_not_drawn).
+    draw_session_profile. Returns the step length drawn, in minutes, and how
+    many values could not be drawn, by reason (values_not_drawn).
     """
     panels = session_profile_panels(profile, bin_minutes)
     figure = draw_session_profile(panels, bin_minutes)
     path.parent.mkdir(parents=True, exist_ok=True)
-    # Written under a temporary name and renamed when complete, like every other output.
+    # Written under a temporary name and renamed when complete, so that a run that stops
+    # half way leaves no cut-off picture under the final name.
     partial = path.with_name(path.name + ".partial")
     try:
         with plt.rc_context(STYLE):
@@ -318,4 +345,4 @@ def session_profile_figure(profile: pd.DataFrame, path: Path, bin_minutes: int) 
     finally:
         plt.close(figure)
     partial.replace(path)
-    return values_not_drawn(panels)
+    return {"step_minutes": bin_minutes, **values_not_drawn(panels)}

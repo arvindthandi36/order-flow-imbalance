@@ -8,12 +8,16 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import pytest
+from matplotlib.axes import Axes
+from matplotlib.backends.backend_agg import FigureCanvasAgg
+from matplotlib.colors import to_hex, to_rgb
 from matplotlib.figure import Figure
 
 from ofi import config
 from ofi.plots import (
     CONTEXT,
     MAIN,
+    SHADE,
     Panel,
     binned,
     draw_session_profile,
@@ -22,6 +26,7 @@ from ofi.plots import (
     relative_to_window,
     session_profile_figure,
     session_profile_panels,
+    standing_alone,
     values_not_drawn,
 )
 
@@ -257,6 +262,87 @@ def test_the_figure_draws_what_the_panels_hold(four_minute_session: None) -> Non
         plt.close(figure)
 
 
+def one_day_panels(hours: list[float], stocks: pd.DataFrame, median: pd.Series | None = None) -> list[Panel]:
+    """The same lines in each of the four rows of the figure, for one day."""
+    middle = stocks.median(axis=1) if median is None else median
+    return [Panel(measure, title, "2019-03-27", pd.Series(hours), stocks, middle) for measure, title in TITLES.items()]
+
+
+def test_values_with_no_neighbour_to_be_joined_to_are_found() -> None:
+    assert standing_alone(pd.Series([1.0, 2.0, NAN, 3.0, 0.0, 4.0, 5.0])) == [3]  # between an unknown and a zero
+    assert standing_alone(pd.Series([1.0, NAN, 2.0, 3.0, 0.0, 4.0])) == [0, 5]  # the two ends
+    assert standing_alone(pd.Series([2.0])) == [0]  # a series of one step
+    assert standing_alone(pd.Series([1.0, 2.0, 3.0])) == []
+    assert standing_alone(pd.Series([0.0, NAN, 0.0])) == []  # a zero is not drawn, alone or not
+    assert standing_alone(pd.Series([], dtype=float)) == []
+
+
+def ink_near(figure: Figure, axis: Axes, hour: float, value: float, colour: str) -> bool:
+    """Whether the picture has the colour within three pixels of where the value belongs."""
+    canvas = FigureCanvasAgg(figure)
+    canvas.draw()
+    picture = np.asarray(canvas.buffer_rgba())[::-1, :, :3]  # row 0 at the bottom, as matplotlib counts
+    across, up = (int(round(place)) for place in axis.transData.transform((hour, value)))
+    wanted = np.array(to_rgb(colour)) * 255
+    nearby = picture[up - 3 : up + 4, across - 3 : across + 4].reshape(-1, 3)
+    return bool((np.abs(nearby - wanted).max(axis=1) <= 2).any())
+
+
+def test_a_value_with_no_neighbour_is_drawn_as_a_dot() -> None:
+    # AAA's 2 at 11:00 stands between an unknown value and a zero. Its 0.5 at 14:00 is the last
+    # value, after a zero. BBB is known and above zero throughout.
+    hours = [10.0, 11.0, 12.0, 13.0, 14.0]
+    stocks = pd.DataFrame({"AAA": [NAN, 2.0, 0.0, 0.0, 0.5], "BBB": [1.0, 1.0, 1.0, 1.0, 1.0]})
+    # The median is cut in the same way: only its value at 12:00 can be drawn.
+    median = pd.Series([0.0, NAN, 1.5, 0.0, NAN])
+    figure = draw_session_profile(one_day_panels(hours, stocks, median), bin_minutes=60)
+    try:
+        for axis in figure.axes:
+            _, first, second, median_line = axis.lines
+            assert [line.get_marker() for line in (first, second, median_line)] == ["o", "o", "o"]
+            assert first.get_markevery() == [1, 4]
+            assert second.get_markevery() == []  # a value that is part of a line gets no dot
+            assert median_line.get_markevery() == [2]
+            assert first.get_markerfacecolor() == CONTEXT and median_line.get_markerfacecolor() == MAIN
+        axis = figure.axes[0]
+        assert ink_near(figure, axis, 11.0, 2.0, CONTEXT)
+        assert ink_near(figure, axis, 14.0, 0.5, CONTEXT)
+        assert ink_near(figure, axis, 12.0, 1.5, MAIN)
+        # BBB's line passes 13:00 at 1, and there is nothing at 13:00 at 2.
+        assert not ink_near(figure, axis, 13.0, 2.0, CONTEXT)
+    finally:
+        plt.close(figure)
+
+
+def test_the_hours_of_the_real_session_are_labelled_and_the_legend_names_what_is_drawn() -> None:
+    hours = [9.75, 12.0, 15.75]
+    stocks = pd.DataFrame({"AAA": [2.0, 1.0, 2.0], "BBB": [4.0, 1.0, 1.0]})
+    figure = draw_session_profile(one_day_panels(hours, stocks), bin_minutes=30)
+    try:
+        figure.canvas.draw()
+        bottom = figure.axes[-1]
+        # The session runs from 09:30 to 16:00: every second hour in it is marked, as a time of day.
+        assert bottom.get_xlim() == pytest.approx((9.5, 16.0))
+        assert bottom.get_xticks().tolist() == [10, 12, 14, 16]
+        assert [label.get_text() for label in bottom.get_xticklabels()] == ["10:00", "12:00", "14:00", "16:00"]
+        assert bottom.get_xlabel() == "Time of day (New York)"
+        (legend,) = figure.legends
+        assert [text.get_text() for text in legend.get_texts()] == [
+            "the middle one of the stocks (median)",
+            "each stock",
+            "the stock's own average (1×)",
+            "left out of the analysis",
+        ]
+        # Each name stands beside a sample of what it names: the blue line, a grey line, the dashed line, the shade.
+        median_key, stock_key, average_key, shade_key = legend.legend_handles
+        assert (median_key.get_color(), stock_key.get_color()) == (MAIN, CONTEXT)
+        assert average_key.is_dashed() and not median_key.is_dashed() and not stock_key.is_dashed()
+        assert to_hex(shade_key.get_facecolor()) == SHADE
+        assert to_hex(figure.axes[0].patches[0].get_facecolor()) == SHADE
+    finally:
+        plt.close(figure)
+
+
 def test_a_row_with_nothing_to_draw_still_gets_a_scale(four_minute_session: None) -> None:
     table = figure_table()
     table["shares_executed"] = 0  # nobody traded: every multiple of the average is unknown
@@ -275,14 +361,16 @@ def test_the_session_figure_is_written_as_a_picture_and_reports_what_it_could_no
 ) -> None:
     target = tmp_path / "figures" / "profile.png"
     assert session_profile_figure(figure_table(), target, bin_minutes=1) == {
+        "step_minutes": 1,
         "values_of_zero_not_drawn": 1,
         "values_not_known": 1,
     }
     assert target.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
     assert [entry.name for entry in target.parent.iterdir()] == ["profile.png"]  # no half-written file is left
     assert plt.get_fignums() == []  # and no figure is left open
-    # In two-minute steps no value is zero or unknown.
+    # In two-minute steps no value is zero or unknown. The step length reported is the one drawn.
     assert session_profile_figure(figure_table(), target, bin_minutes=2) == {
+        "step_minutes": 2,
         "values_of_zero_not_drawn": 0,
         "values_not_known": 0,
     }

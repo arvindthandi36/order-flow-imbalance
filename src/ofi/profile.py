@@ -10,11 +10,14 @@ are. For every stock on both days and every minute of the regular session:
   spread_ticks       average quoted spread, weighted by the time each quote stood
   depth_shares       average of (best bid size + best ask size) / 2, weighted
                      the same way
-  executions         trades against displayed orders, each trade once (a trade
-                     that Nasdaq's feed reports in two rows is counted on the
-                     row marked printable: see ofi.days)
+  executions         trades in which a displayed order traded, each trade once
+                     (ofi.days.trades_with_displayed_orders says how a trade
+                     that Nasdaq's feed reports in two rows is counted)
   shares_executed    their total size
-  hidden_executions  trades against orders that were not displayed
+  hidden_executions  trades against orders that were not displayed. A trade
+                     between a displayed order and a hidden one is counted
+                     here and under executions as well: 10 trades in the
+                     regular session of 27 March 2019
   mid_change_ticks   the mid price as the minute ends, minus as it begins
 
 It writes
@@ -217,9 +220,9 @@ def run() -> dict[str, Any]:
     profile.to_csv(partial, index=False)
     partial.replace(csv_path())
 
+    # The step length written down is the one the figure reports having drawn.
     summary["figure"] = {
         "file": figure_path().name,
-        "step_minutes": FIGURE_STEP_MINUTES,
         **session_profile_figure(profile, figure_path(), FIGURE_STEP_MINUTES),
     }
     write_json(summary_path(), summary)

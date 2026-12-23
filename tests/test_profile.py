@@ -13,8 +13,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
+from matplotlib.figure import Figure
 
-from ofi import config, profile
+from ofi import config, plots, profile
 from ofi.book import EMPTY_ASK_PRICE as NA
 from ofi.book import EMPTY_BID_PRICE as NB
 from ofi.days import save_tables
@@ -119,6 +120,26 @@ def test_a_trade_that_takes_two_rows_is_counted_once(short_session: Path) -> Non
     minutes = profile.interval_profile(messages, book, profile.minute_edges())
     assert minutes["executions"].tolist() == [2, 0, 0, 0]  # not 3
     assert minutes["shares_executed"].tolist() == [50, 0, 0, 0]  # not 90
+
+
+def test_a_displayed_order_that_trades_with_a_hidden_one_is_counted_in_both_columns(short_session: Path) -> None:
+    messages, book = tables(
+        [
+            ((10, NEW, 100, 100_000, BUY), (100_100, 300, 100_000, 100)),
+            # 40 shares of the buy order displayed at 10.00 trade with a hidden sell order at 10.005.
+            # The execution is marked as not to be counted, and the next row, the hidden order's
+            # trade at the same time, reports the trade.
+            ((20, EXECUTION, 40, 100_000, BUY), (100_100, 300, 100_000, 60)),
+            ((20, HIDDEN, 40, 100_050, 0), (100_100, 300, 100_000, 60)),
+            ((70, EXECUTION, 10, 100_000, BUY), (100_100, 300, 100_000, 50)),
+        ]
+    )
+    messages.loc[1, "printable"] = 0
+    minutes = profile.interval_profile(messages, book, profile.minute_edges())
+    # The displayed order's 40 shares are among the trades of displayed orders, not only among the hidden ones.
+    assert minutes["executions"].tolist() == [1, 1, 0, 0]
+    assert minutes["shares_executed"].tolist() == [40, 10, 0, 0]
+    assert minutes["hidden_executions"].tolist() == [1, 0, 0, 0]
 
 
 def test_the_periods_of_the_hand_written_day(short_session: Path) -> None:
@@ -261,6 +282,7 @@ def test_run_writes_the_table_the_summary_and_the_figure(short_session: Path) ->
     assert medians["first_part"]["abs_mid_change_ticks_per_minute"] is None  # not known for the only stock
     # The figure works in ten-minute steps, so this four-minute session is a single step.
     # None of its values is zero or unknown.
+    assert profile.FIGURE_STEP_MINUTES == 10
     assert summary["figure"] == {
         "file": "session_profile.png",
         "step_minutes": 10,
@@ -285,6 +307,30 @@ def test_run_writes_the_table_the_summary_and_the_figure(short_session: Path) ->
     # The summary on disk is what run() returned, and the figure is a PNG image.
     assert json.loads((short_session / "results" / "session_profile.json").read_text()) == summary
     assert (short_session / "figures" / "session_profile.png").read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+def test_the_step_length_written_down_is_the_one_the_figure_was_drawn_with(
+    short_session: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    save_tables(*tables(DAY), "2019-03-27", "TEST")
+    save_tables(*tables(DAY[1:]), "2012-06-21", "TEST")
+    drawn: list[int] = []
+    draw = plots.draw_session_profile
+
+    def watched(panels: list[plots.Panel], bin_minutes: int) -> Figure:
+        # The number of steps on the lines, and the step length named in the note under the title.
+        drawn.append(len(panels[0].hours))
+        figure = draw(panels, bin_minutes)
+        drawn.append(int(figure.texts[1].get_text().split("-minute steps")[0].split()[-1]))
+        return figure
+
+    monkeypatch.setattr(plots, "draw_session_profile", watched)
+    monkeypatch.setattr(profile, "FIGURE_STEP_MINUTES", 2)
+    summary = profile.run()
+    # Four minutes in steps of two: two steps on every line, "2-minute steps" in the note, 2 in the summary.
+    assert drawn == [2, 2]
+    assert summary["figure"]["step_minutes"] == 2
+    assert json.loads(profile.summary_path().read_text())["figure"]["step_minutes"] == 2
 
 
 def stock_day(first_trade_second: int) -> Rows:
