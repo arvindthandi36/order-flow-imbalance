@@ -273,11 +273,12 @@ def test_read_sample_gives_the_two_tables_as_whole_numbers(tiny_lobster: Path) -
     path.write_bytes(make_zip())
     messages, book, notes = read_sample(path, "TEST")
 
-    assert messages.columns.tolist() == ["time_ns", "event", "order_id", "size", "price", "direction"]
+    # The six columns of LOBSTER's file, and the mark this project adds: every row counts (1).
+    assert messages.columns.tolist() == ["time_ns", "event", "order_id", "size", "price", "direction", "printable"]
     assert messages.to_numpy().tolist() == [
-        [34_200_500_000_000, 1, 11, 100, 100_000, 1],
-        [34_201_000_000_000, 1, 12, 300, 100_200, -1],
-        [34_201_250_000_000, 4, 12, 40, 100_200, -1],
+        [34_200_500_000_000, 1, 11, 100, 100_000, 1, 1],
+        [34_201_000_000_000, 1, 12, 300, 100_200, -1, 1],
+        [34_201_250_000_000, 4, 12, 40, 100_200, -1, 1],
     ]
     assert book.columns.tolist() == [
         "ask_price_1", "ask_size_1", "bid_price_1", "bid_size_1",

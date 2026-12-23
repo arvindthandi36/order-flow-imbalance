@@ -72,22 +72,23 @@ HAND_WORKED: list[bytes] = [
 ]
 
 # Expected message table:
-# time, event, order, size, price, direction, message index, ITCH message type.
+# time, event, order, size, price, direction, printable, message index, ITCH message type.
+# (printable is 1 on every row here: no trade of this example is reported twice.)
 EXPECTED_MESSAGES: list[list[int]] = [
-    [t(1), NEW_ORDER, 1, 100, P1000, +1, 0, A],
-    [t(2), NEW_ORDER, 2, 200, P1002, -1, 1, A],
-    [t(3), NEW_ORDER, 3, 50, P1001, +1, 2, F],
-    [t(4), NEW_ORDER, 4, 100, P1002, -1, 3, A],
-    [t(5), NEW_ORDER, 5, 70, P1003, -1, 4, A],
-    [t(6), EXECUTION, 2, 150, P1002, -1, 5, E],
-    [t(7), PARTIAL_CANCEL, 4, 40, P1002, -1, 6, X],
-    [t(8), DELETE, 3, 50, P1001, +1, 7, U],  # 8a
-    [t(8), NEW_ORDER, 6, 80, P1000, +1, 7, U],  # 8b: same message, same index
-    [t(9), DELETE, 1, 100, P1000, +1, 8, D],
-    [t(10), EXECUTION, 2, 50, P1002, -1, 9, C],
+    [t(1), NEW_ORDER, 1, 100, P1000, +1, 1, 0, A],
+    [t(2), NEW_ORDER, 2, 200, P1002, -1, 1, 1, A],
+    [t(3), NEW_ORDER, 3, 50, P1001, +1, 1, 2, F],
+    [t(4), NEW_ORDER, 4, 100, P1002, -1, 1, 3, A],
+    [t(5), NEW_ORDER, 5, 70, P1003, -1, 1, 4, A],
+    [t(6), EXECUTION, 2, 150, P1002, -1, 1, 5, E],
+    [t(7), PARTIAL_CANCEL, 4, 40, P1002, -1, 1, 6, X],
+    [t(8), DELETE, 3, 50, P1001, +1, 1, 7, U],  # 8a
+    [t(8), NEW_ORDER, 6, 80, P1000, +1, 1, 7, U],  # 8b: same message, same index
+    [t(9), DELETE, 1, 100, P1000, +1, 1, 8, D],
+    [t(10), EXECUTION, 2, 50, P1002, -1, 1, 9, C],
     # A hidden trade has no displayed order, and its side is not published: 0.
-    [t(11), HIDDEN_EXECUTION, 0, 30, P1001, 0, 10, P],
-    [t(12), EXECUTION, 4, 60, P1002, -1, 11, E],
+    [t(11), HIDDEN_EXECUTION, 0, 30, P1001, 0, 1, 10, P],
+    [t(12), EXECUTION, 4, 60, P1002, -1, 1, 11, E],
 ]
 
 # Expected order book table with two levels:
@@ -172,7 +173,7 @@ def test_messages_that_do_not_fit_are_counted_and_skipped() -> None:
         "UnknownOrder": 3,
     }
     # Only the first message produced an event, and the book still shows it alone.
-    assert message_table.to_numpy().tolist() == [[t(1), NEW_ORDER, 1, 100, P1000, +1, 0, A]]
+    assert message_table.to_numpy().tolist() == [[t(1), NEW_ORDER, 1, 100, P1000, +1, 1, 0, A]]
     assert book_table.to_numpy().tolist() == [[NO_ASK, 0, P1000, 100, NO_ASK, 0, NO_BID, 0]]
 
 
@@ -205,9 +206,9 @@ def test_cross_and_trading_action_are_recorded_without_touching_the_book() -> No
     )
     message_table, book_table = builder.tables()
     assert message_table.to_numpy().tolist() == [
-        [t(0), TRADING_ACTION, 0, 0, 0, 0, 0, H],
-        [t(1), NEW_ORDER, 1, 100, P1000, +1, 1, A],
-        [t(2), CROSS, 0, 5_000, P1001, 0, 2, Q],
+        [t(0), TRADING_ACTION, 0, 0, 0, 0, 1, 0, H],
+        [t(1), NEW_ORDER, 1, 100, P1000, +1, 1, 1, A],
+        [t(2), CROSS, 0, 5_000, P1001, 0, 1, 2, Q],
     ]
     assert book_table.to_numpy().tolist() == [
         [NO_ASK, 0, NO_BID, 0],
@@ -235,6 +236,8 @@ def test_executed_with_price_counts_prints_away_from_the_order_price() -> None:
     # changed, whatever price the trade itself was done at.
     assert message_table["price"].tolist() == [P1002, P1002, P1002, P1002]
     assert book_table["ask_size_1"].tolist() == [100, 70, 40, 0]
+    # The mark travels with the row: 1 for the new order and the printable trades, 0 for the last.
+    assert message_table["printable"].tolist() == [1, 1, 1, 0]
     # Two different counts, so that the two counters cannot be mixed up:
     # two trades at another price (both printable), one non-printable trade
     # (at the order's own price).
@@ -266,6 +269,45 @@ def test_an_unknown_buy_sell_letter_stops_the_build() -> None:
     builder = BookBuilder("TEST", 1)
     with pytest.raises(ValueError, match="unknown buy/sell indicator"):
         builder.apply(make.add(t(1), 1, b"X", 100, P1000))
+
+
+def test_a_trade_between_two_displayed_orders_makes_two_rows_and_one_is_marked() -> None:
+    # 10.00 is bid and 10.01 offered. The sell order displayed at 10.01 sells 40 shares at 10.00
+    # to the buy order displayed there. Nasdaq reports this one trade twice at the same instant:
+    # for the sell order (with the trade price, marked not printable) and for the buy order.
+    builder = build(
+        [
+            make.add(t(1), 1, b"B", 100, P1000),
+            make.add(t(2), 2, b"S", 300, P1001),
+            make.executed_with_price(t(3), 2, 40, P1000, printable=b"N"),
+            make.executed(t(3), 1, 40),
+        ],
+        levels=1,
+    )
+    message_table, book_table = builder.tables()
+    assert message_table[["event", "order_id", "size", "direction", "printable"]].to_numpy().tolist() == [
+        [NEW_ORDER, 1, 100, +1, 1],
+        [NEW_ORDER, 2, 300, -1, 1],
+        [EXECUTION, 2, 40, -1, 0],  # the sell order's shares leave the book: not a second trade
+        [EXECUTION, 1, 40, +1, 1],  # the trade
+    ]
+    # The book loses the 40 shares on both sides, one row after the other.
+    assert book_table.to_numpy().tolist() == [
+        [NO_ASK, 0, P1000, 100],
+        [P1001, 300, P1000, 100],
+        [P1001, 260, P1000, 100],
+        [P1001, 260, P1000, 60],
+    ]
+    assert builder.report()["executions_with_price_not_printable"] == 1
+
+
+def test_an_unknown_printable_letter_stops_the_build() -> None:
+    # The specification allows only "Y" and "N". Guessing would decide whether a trade is counted.
+    builder = BookBuilder("TEST", 1)
+    builder.apply(make.add(t(1), 1, b"S", 100, P1002))
+    with pytest.raises(ValueError, match="unknown printable indicator"):
+        builder.apply(make.executed_with_price(t(2), 1, 30, P1002, printable=b"?"))
+    assert builder.book.orders == {1: [-1, P1002, 100]}  # the refused message changed nothing
 
 
 def test_a_number_too_large_for_the_tables_stops_the_build() -> None:

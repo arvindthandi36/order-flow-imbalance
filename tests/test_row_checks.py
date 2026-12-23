@@ -53,6 +53,7 @@ def tables(rows: list[tuple[tuple[int, int, int, int], tuple[int, ...]]]) -> tup
     messages = pd.DataFrame([row[0] for row in rows], columns=["event", "size", "price", "direction"])
     messages.insert(0, "time_ns", TEN_O_CLOCK + SECOND * np.arange(len(rows)))
     messages.insert(2, "order_id", 1 + np.arange(len(rows)))
+    messages["printable"] = 1  # no trade of these tables is reported twice, unless a test says so
     width = len(rows[0][1])
     return messages, pd.DataFrame([row[1] for row in rows], columns=BOOK_COLUMNS[:width])
 
@@ -197,6 +198,8 @@ def test_the_checks_count_only_the_rows_inside_the_stretch() -> None:
         "executions": 1,  # row 6
         "executions_at_best": 1,  # at 10.02, the best ask in row 5
         "executions_with_no_row_before": 0,
+        "executions_marked_not_printable": 0,
+        "executions_straight_after_one_on_the_other_side": 0,
         "rows_crossed": 0,
         "rows_locked": 0,
         "rows_without_bid": 0,
@@ -276,6 +279,60 @@ def test_an_execution_is_compared_with_the_best_price_just_before_it() -> None:
     )
     checks = checks_between(messages, book, 0, 4, None)
     assert (checks["executions"], checks["executions_at_best"], checks["executions_with_no_row_before"]) == (2, 1, 0)
+
+
+def test_a_trade_listed_twice_is_counted_by_its_mark_and_by_how_it_looks() -> None:
+    messages, book = tables(
+        [
+            ((NEW, 100, 100_000, BUY), (100_100, 300, 100_000, 100)),  # 0
+            # The sell order displayed at 10.01 sells 40 shares at 10.00 to the buy order there:
+            # two executions at one instant, on opposite sides, the first marked as not a trade of its own.
+            ((EXECUTION, 40, 100_100, SELL), (100_100, 260, 100_000, 100)),  # 1
+            ((EXECUTION, 40, 100_000, BUY), (100_100, 260, 100_000, 60)),  # 2
+            # Two executions at one instant on the same side are two trades.
+            ((EXECUTION, 10, 100_000, BUY), (100_100, 260, 100_000, 50)),  # 3
+            ((EXECUTION, 10, 100_000, BUY), (100_100, 260, 100_000, 40)),  # 4
+            # An execution on the other side a second later is another trade.
+            ((EXECUTION, 60, 100_100, SELL), (100_100, 200, 100_000, 40)),  # 5
+            # A hidden trade, and an execution at the same instant: only one of the two is an execution.
+            ((HIDDEN, 5, 100_050, 0), (100_100, 200, 100_000, 40)),  # 6
+            ((EXECUTION, 5, 100_000, BUY), (100_100, 200, 100_000, 35)),  # 7
+        ]
+    )
+    messages.loc[1, "printable"] = 0
+    for row, earlier_row in ((2, 1), (4, 3), (7, 6)):
+        messages.loc[row, "time_ns"] = messages.loc[earlier_row, "time_ns"]
+    checks = checks_between(messages, book, 0, 8, None)
+    assert checks["executions"] == 6
+    assert checks["executions_marked_not_printable"] == 1  # row 1
+    assert checks["executions_straight_after_one_on_the_other_side"] == 1  # row 2
+    # Only rows inside the stretch are counted.
+    later = checks_between(messages, book, 3, 8, None)
+    assert later["executions_marked_not_printable"] == 0
+    assert later["executions_straight_after_one_on_the_other_side"] == 0
+    # Two executions that name no side are not "on opposite sides".
+    messages.loc[[1, 2], "direction"] = 0
+    assert checks_between(messages, book, 0, 8, None)["executions_straight_after_one_on_the_other_side"] == 0
+
+
+def test_one_order_trading_with_two_is_counted_at_every_change_of_side() -> None:
+    messages, book = tables(
+        [
+            ((NEW, 100, 100_000, BUY), (100_100, 300, 100_000, 100)),  # 0
+            # The sell order displayed at 10.01 sells 40 shares at 10.00 to each of two buy orders
+            # there. Each trade takes two rows, the first of them marked, and all four share one instant.
+            ((EXECUTION, 40, 100_100, SELL), (100_100, 260, 100_000, 100)),  # 1
+            ((EXECUTION, 40, 100_000, BUY), (100_100, 260, 100_000, 60)),  # 2
+            ((EXECUTION, 40, 100_100, SELL), (100_100, 220, 100_000, 60)),  # 3
+            ((EXECUTION, 40, 100_000, BUY), (100_100, 220, 100_000, 20)),  # 4
+        ]
+    )
+    messages.loc[[1, 3], "printable"] = 0
+    messages.loc[[2, 3, 4], "time_ns"] = messages.loc[1, "time_ns"]
+    checks = checks_between(messages, book, 0, 5, None)
+    assert checks["executions_marked_not_printable"] == 2  # rows 1 and 3: two trades
+    # Rows 2, 3 and 4 each follow an execution on the other side, so the second count is 3, not 2.
+    assert checks["executions_straight_after_one_on_the_other_side"] == 3
 
 
 def test_an_execution_in_the_first_row_has_nothing_to_be_compared_with() -> None:

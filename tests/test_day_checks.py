@@ -71,6 +71,8 @@ def test_both_days_are_checked_over_both_stretches(two_days: Path) -> None:
         "executions": 1,
         "executions_at_best": 1,
         "executions_with_no_row_before": 0,
+        "executions_marked_not_printable": 0,
+        "executions_straight_after_one_on_the_other_side": 0,
         "rows_crossed": 0,
         "rows_locked": 0,
         "rows_without_bid": 2,  # rows 14 and 15

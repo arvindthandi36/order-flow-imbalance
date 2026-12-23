@@ -8,6 +8,7 @@ import pandas as pd
 import pytest
 
 from ofi import config
+from ofi.build import MESSAGE_COLUMNS
 from ofi.days import (
     COMMON_COLUMNS,
     DESCRIPTIONS,
@@ -17,6 +18,7 @@ from ofi.days import (
     load_tables,
     save_tables,
     table_paths,
+    trades_with_displayed_orders,
 )
 
 
@@ -29,7 +31,7 @@ def processed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 def two_rows() -> tuple[pd.DataFrame, pd.DataFrame]:
     """A stock that had two events: a buy order, then a sell order one cent above it."""
     messages = pd.DataFrame(
-        [[36_000_000_000_000, 1, 11, 100, 100_000, 1], [36_000_000_000_500, 1, 12, 300, 100_100, -1]],
+        [[36_000_000_000_000, 1, 11, 100, 100_000, 1, 1], [36_000_000_000_500, 1, 12, 300, 100_100, -1, 1]],
         columns=COMMON_COLUMNS,
     )
     book = pd.DataFrame(
@@ -49,6 +51,18 @@ def test_each_day_has_its_own_folder(processed: Path) -> None:
 
 def test_every_day_is_described() -> None:
     assert set(DESCRIPTIONS) == set(config.DAYS)
+
+
+def test_the_tables_built_here_begin_with_the_columns_every_day_has() -> None:
+    assert COMMON_COLUMNS == ["time_ns", "event", "order_id", "size", "price", "direction", "printable"]
+    assert MESSAGE_COLUMNS[: len(COMMON_COLUMNS)] == COMMON_COLUMNS
+
+
+def test_a_trade_with_a_displayed_order_is_an_execution_that_is_not_marked_as_listed_twice() -> None:
+    messages = pd.DataFrame({"event": [1, 4, 4, 5, 4, 6, 3], "printable": [1, 1, 0, 1, 1, 1, 1]})
+    # Of the three executions of displayed orders (event 4), the one with printable 0 is left out.
+    # A trade against a hidden order (5) and an auction trade (6) are not trades with displayed orders.
+    assert trades_with_displayed_orders(messages).tolist() == [False, True, False, False, True, False, False]
 
 
 def test_tables_come_back_as_they_were_saved(processed: Path) -> None:

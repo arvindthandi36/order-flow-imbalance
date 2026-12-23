@@ -40,6 +40,7 @@ def tables(rows: list[tuple[tuple[int, ...], tuple[int, ...]]]) -> tuple[pd.Data
     messages = pd.DataFrame([row[0] for row in rows], columns=["seconds", "event", "size", "price", "direction"])
     messages.insert(0, "time_ns", TEN + SECOND * messages.pop("seconds"))
     messages.insert(2, "order_id", 1 + np.arange(len(rows)))
+    messages["printable"] = 1  # no trade of this day is reported twice
     book = pd.DataFrame([row[1] for row in rows], columns=["ask_price_1", "ask_size_1", "bid_price_1", "bid_size_1"])
     return messages, book
 
@@ -97,6 +98,23 @@ def test_each_minute_of_the_hand_written_day(short_session: Path) -> None:
     assert minutes["hidden_executions"].tolist() == [0, 1, 0, 0]
     # The mid price in force at 10:00, 10:01, ..., 10:04 is 1001, 1000.5, 1001, 1001, 1001.5 ticks.
     assert minutes["mid_change_ticks"].tolist() == [-0.5, 0.5, 0.0, 0.5]
+
+
+def test_a_trade_that_takes_two_rows_is_counted_once(short_session: Path) -> None:
+    messages, book = tables(
+        [
+            ((10, NEW, 100, 100_000, BUY), (100_100, 300, 100_000, 100)),
+            # The sell order displayed at 10.01 sells 40 shares to the buy order at 10.00: one trade,
+            # two rows, of which the first is marked as not to be counted.
+            ((20, EXECUTION, 40, 100_100, SELL), (100_100, 260, 100_000, 100)),
+            ((20, EXECUTION, 40, 100_000, BUY), (100_100, 260, 100_000, 60)),
+            ((40, EXECUTION, 10, 100_000, BUY), (100_100, 260, 100_000, 50)),
+        ]
+    )
+    messages.loc[1, "printable"] = 0
+    minutes = profile.interval_profile(messages, book, profile.minute_edges())
+    assert minutes["executions"].tolist() == [2, 0, 0, 0]  # not 3
+    assert minutes["shares_executed"].tolist() == [50, 0, 0, 0]  # not 90
 
 
 def test_the_periods_of_the_hand_written_day(short_session: Path) -> None:

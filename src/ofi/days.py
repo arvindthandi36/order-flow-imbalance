@@ -21,9 +21,24 @@ event      1 new order, 2 partial cancellation, 3 deletion, 4 execution of a
 order_id   the order's reference number
 size       shares
 price      in 1/10,000 dollar
-direction  +1 for a buy order, -1 for a sell order: the side of the order that
-           was RESTING in the book. An execution with direction -1 is a sell
-           order being lifted, so the aggressor was a buyer.
+direction  +1 for a buy order, -1 for a sell order: the side of the order
+           the row is about, which was waiting in the book. An execution with
+           direction -1 means that a waiting sell order was traded against,
+           so the trade was started by a buyer. (Not so on a row with
+           printable 0: there the displayed order traded away from its own
+           price, at the best price of the other side or between the two.)
+           0 where no side is known: on 27 March 2019 that is every trade
+           against a hidden order (Nasdaq's feed no longer said which side the
+           hidden order was on), every auction trade and every trading halt.
+           On 21 June 2012 the trades against hidden orders do carry a side.
+
+printable  1 on every row but one kind: 0 on an execution of a displayed
+           order that must not be counted as a trade, because the row beside
+           it already reports that trade. On 27 March 2019 Nasdaq's feed sets
+           this mark (ofi.build says when). LOBSTER's files have no such mark,
+           so every row of 21 June 2012 has 1. ofi.day_checks counts, on both
+           days, the executions that sit beside one on the other side at the
+           same instant, which is what a trade listed twice looks like.
 
 The order book table has, for each level from 1 (the best) outwards:
 ask_price, ask_size, bid_price, bid_size.
@@ -37,11 +52,11 @@ import numpy as np
 import pandas as pd
 
 from ofi import config
-from ofi.build import book_columns
+from ofi.build import EXECUTION, book_columns
 from ofi.files import write_table
 
 # The columns every day's message table has, in this order.
-COMMON_COLUMNS: list[str] = ["time_ns", "event", "order_id", "size", "price", "direction"]
+COMMON_COLUMNS: list[str] = ["time_ns", "event", "order_id", "size", "price", "direction", "printable"]
 
 # The event types, by the code used in the `event` column (LOBSTER's codes).
 EVENT_NAMES: dict[int, str] = {
@@ -93,6 +108,17 @@ def load_tables(day: str, ticker: str, levels: int | None = None) -> tuple[pd.Da
     if len(messages) != len(book):
         raise ValueError(f"{message_path} has {len(messages)} rows but {book_path} has {len(book)}")
     return messages, book
+
+
+def trades_with_displayed_orders(messages: pd.DataFrame) -> np.ndarray:
+    """Mark the rows that are a trade against a displayed order, each trade once.
+
+    These are the executions of displayed orders (event 4) with printable 1.
+    An execution with printable 0 is left out: the row beside it already
+    reports that trade.
+    """
+    marked: np.ndarray = (messages["event"].to_numpy() == EXECUTION) & (messages["printable"].to_numpy() == 1)
+    return marked
 
 
 def events_by_type(messages: pd.DataFrame) -> dict[str, int]:

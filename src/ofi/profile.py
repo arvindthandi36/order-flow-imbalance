@@ -10,7 +10,9 @@ are. For every stock on both days and every minute of the regular session:
   spread_ticks       average quoted spread, weighted by the time each quote stood
   depth_shares       average of (best bid size + best ask size) / 2, weighted
                      the same way
-  executions         trades against displayed orders
+  executions         trades against displayed orders, each trade once (a trade
+                     that Nasdaq's feed reports in two rows is counted on the
+                     row marked printable: see ofi.days)
   shares_executed    their total size
   hidden_executions  trades against orders that were not displayed
   mid_change_ticks   the mid price as the minute ends, minus as it begins
@@ -38,8 +40,8 @@ import numpy as np
 import pandas as pd
 
 from ofi import config
-from ofi.build import EXECUTION, HIDDEN_EXECUTION
-from ofi.days import load_tables
+from ofi.build import HIDDEN_EXECUTION
+from ofi.days import load_tables, trades_with_displayed_orders
 from ofi.files import write_json
 from ofi.plots import session_profile_figure
 from ofi.quotes import depth_at_best, mid_ticks, spread_ticks
@@ -106,7 +108,7 @@ def interval_profile(messages: pd.DataFrame, book: pd.DataFrame, edges_ns: np.nd
     size = messages["size"].to_numpy()
     spread, seconds_quoted = time_weighted_means(time_ns, spread_ticks(book), edges_ns)
     depth, _ = time_weighted_means(time_ns, depth_at_best(book), edges_ns)
-    executed = event == EXECUTION
+    executed = trades_with_displayed_orders(messages)
     mid_at_edge = in_force_at(time_ns, mid_ticks(book), edges_ns)
     return pd.DataFrame(
         {

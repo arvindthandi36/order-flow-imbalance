@@ -68,6 +68,10 @@ MEMBER_NAME = re.compile(r"([A-Z]+)_(\d{4}-\d{2}-\d{2})_(\d+)_(\d+)_(message|ord
 # something larger is refused before it is read.
 MAX_MEMBER_BYTES: int = 2 * 1024**3
 
+# The six columns of LOBSTER's message file, in its order. The tables saved
+# here have one more, `printable`, which read_sample adds.
+FILE_COLUMNS: list[str] = ["time_ns", "event", "order_id", "size", "price", "direction"]
+
 
 def sample_filename(ticker: str) -> str:
     """The name of one stock's sample file."""
@@ -296,16 +300,19 @@ def read_sample(path: Path, ticker: str) -> tuple[pd.DataFrame, pd.DataFrame, di
         with archive.open(tables["orderbook"]) as source:
             raw_book = pd.read_csv(source, header=None, dtype="int64")
 
-    if raw_messages.shape[1] != len(COMMON_COLUMNS):
-        raise ValueError(f"{ticker}: the message table has {raw_messages.shape[1]} columns, not {len(COMMON_COLUMNS)}")
+    if raw_messages.shape[1] != len(FILE_COLUMNS):
+        raise ValueError(f"{ticker}: the message table has {raw_messages.shape[1]} columns, not {len(FILE_COLUMNS)}")
     if raw_book.shape[1] != 4 * levels:
         raise ValueError(f"{ticker}: the order book table has {raw_book.shape[1]} columns, not {4 * levels}")
     if len(raw_messages) != len(raw_book):
         raise ValueError(f"{ticker}: {len(raw_messages)} message lines but {len(raw_book)} order book lines")
 
     columns: dict[str, np.ndarray] = {"time_ns": time_ns_from_text(raw_messages[0])}
-    for position, name in enumerate(COMMON_COLUMNS[1:], start=1):
+    for position, name in enumerate(FILE_COLUMNS[1:], start=1):
         columns[name] = raw_messages[position].astype("int64").to_numpy()
+    # LOBSTER's files do not mark an execution as "already reported by the row
+    # beside it", as Nasdaq's feed does, so every row counts (see ofi.days).
+    columns["printable"] = np.ones(len(raw_messages), dtype=np.int64)
     messages = pd.DataFrame(columns, columns=COMMON_COLUMNS)
     book = raw_book.set_axis(book_columns(levels), axis=1)
     notes = {"times_written_with_more_than_nine_decimals": count_long_times(raw_messages[0])}

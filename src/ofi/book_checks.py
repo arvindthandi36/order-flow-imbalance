@@ -444,6 +444,27 @@ def check_rows(
     checks["executions_at_best"] = int(at_best.sum())
     checks["executions_with_no_row_before"] = int((executed & ~has_row_before).sum())
 
+    # Trades that take two rows (see `printable` in ofi.days). The first count
+    # is of the executions marked as already reported by the row beside them.
+    # Only Nasdaq's feed sets that mark, so the second count needs no mark: the
+    # executions that follow, at the same instant, an execution on the other
+    # side. That is what a trade between two displayed orders looks like in a
+    # table, with or without the mark. It shows whether a table has such
+    # trades. It does not count them: when one order trades with several, the
+    # sides alternate row after row at one instant, and every row after the
+    # first is counted.
+    checks["executions_marked_not_printable"] = int((executed & (messages["printable"].to_numpy() == 0)).sum())
+    event = messages["event"].to_numpy()
+    direction = messages["direction"].to_numpy()
+    after_opposite = np.zeros(len(messages), dtype=bool)
+    after_opposite[1:] = (
+        (event[1:] == EXECUTION)
+        & (event[:-1] == EXECUTION)
+        & (time_ns[1:] == time_ns[:-1])
+        & (direction[1:] * direction[:-1] == -1)  # one is a buy order (+1), the other a sell order (-1)
+    )
+    checks["executions_straight_after_one_on_the_other_side"] = int((after_opposite & inside).sum())
+
     # The book is never crossed or locked, and both sides are quoted.
     crossed, locked = crossed_and_locked(book)
     checks["rows_crossed"] = int((crossed & inside).sum())

@@ -84,7 +84,7 @@ def test_pipeline_rebuilds_the_hand_worked_book_from_a_gzip_file(tiny_project: P
     book_table = pd.read_parquet(book_path)
     # (The message index is one higher here: the stock's stream now starts with
     # its Stock Directory message, which is message 0.)
-    expected = [row[:6] + [row[6] + 1] + row[7:] for row in EXPECTED_MESSAGES]
+    expected = [row[:7] + [row[7] + 1] + row[8:] for row in EXPECTED_MESSAGES]
     assert message_table.to_numpy().tolist()[:13] == expected
     assert book_table.to_numpy().tolist()[:13] == EXPECTED_BOOK
     assert len(message_table) == len(book_table) == 14

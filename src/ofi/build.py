@@ -17,6 +17,17 @@ time and the same message_index. The book shown on the first of them (old
 order gone, new order not yet in) never existed at Nasdaq, where the swap is
 a single step. Anything that asks "what did the market look like after this
 message?" must therefore read the LAST row of each message_index.
+
+A trade can also make two rows. Now and then a displayed order trades at the
+best price of the other side, against an order waiting there. If that order
+is displayed too, both leave the book and Nasdaq sends an execution message
+for each, with one match number. It marks one of the two "non-printable":
+that message must not be listed or counted as a trade a second time. Both
+rows are kept here, because the book changes on both sides, and the mark is
+carried in the column `printable`: 0 on the marked row, 1 on every other row.
+Nasdaq sets the same mark when the waiting order was a hidden one, whose
+trade message then reports the trade. So anything that counts trades or
+traded shares must leave out the rows with printable 0.
 """
 
 from __future__ import annotations
@@ -48,6 +59,7 @@ MESSAGE_COLUMNS: list[str] = [
     "size",  # shares added, cancelled, deleted or traded
     "price",  # the order's price level, in 1/10,000 dollar (trade price for events 5 and 6)
     "direction",  # +1 for a buy order, -1 for a sell order, 0 when it does not apply
+    "printable",  # 0 on an execution that the row beside it already reports as a trade, otherwise 1
     "message_index",  # position of the source ITCH message in the stock's stream
     "itch_type",  # the source message's type letter as a character code (65 = "A")
 ]
@@ -135,11 +147,12 @@ class BookBuilder:
                 # This message states the trade price itself, which can differ
                 # from the price the order was displayed at. Whatever the trade
                 # price, the book loses the shares at the order's own price level.
-                reference, shares, _match, printable, execution_price = fields[4:9]
+                reference, shares, _match, printable_letter, execution_price = fields[4:9]
+                printable = _printable(printable_letter)
                 side, price = book.reduce(reference, shares)
-                self._record(time_ns, EXECUTION, reference, shares, price, side)
+                self._record(time_ns, EXECUTION, reference, shares, price, side, printable)
                 self.prints_at_another_price += execution_price != price
-                self.non_printable_executions += printable == b"N"
+                self.non_printable_executions += printable == 0
 
             elif kind == itch.ORDER_CANCEL:
                 reference, shares = fields[4:6]
@@ -179,10 +192,10 @@ class BookBuilder:
             raise ValueError(f"message for {stock!r} reached the book of {self.ticker}")
 
     def _record(
-        self, time_ns: int, event: int, order_id: int, size: int, price: int, direction: int
+        self, time_ns: int, event: int, order_id: int, size: int, price: int, direction: int, printable: int = 1
     ) -> None:
         self.message_rows.extend(
-            (time_ns, event, order_id, size, price, direction, self.message_index, self.itch_type)
+            (time_ns, event, order_id, size, price, direction, printable, self.message_index, self.itch_type)
         )
         self.book_rows.extend(self.book.snapshot(self.levels))
 
@@ -218,6 +231,15 @@ def _side(letter: bytes) -> int:
     if letter == b"S":
         return SELL
     raise ValueError(f"unknown buy/sell indicator {letter!r}")
+
+
+def _printable(letter: bytes) -> int:
+    """The printable mark of an Order Executed With Price message, as 1 (count the trade) or 0."""
+    if letter == b"Y":
+        return 1
+    if letter == b"N":
+        return 0
+    raise ValueError(f"unknown printable indicator {letter!r}")
 
 
 def build_from_file(path: Path, ticker: str, levels: int) -> BookBuilder:
