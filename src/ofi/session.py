@@ -9,8 +9,15 @@ on [10:00:00, 15:30:00). The reasons:
 * The session opens and closes with an auction (the opening and closing
   "cross"), in which many orders trade at one price in one go. Around each
   auction the displayed book is not an ordinary continuous market.
-* Before each auction Nasdaq publishes how unbalanced it is. Some of the orders
-  sent in those minutes are aimed at the auction.
+* In the last minutes before the closing auction Nasdaq publishes how
+  unbalanced the auction is, and some of the orders sent then are aimed at it.
+  On 27 March 2019 these messages ran from 15:55:00 until the closing auction,
+  about one a second (counted from the file itself in
+  results/order_books.json). Nasdaq's rules for 21 June 2012 had them start at
+  15:50. LOBSTER's files do not hold them, so that day's times cannot be
+  measured here. For the opening auction the same messages start at 09:28
+  and stop with the auction itself, within about a second of 09:30:00, so
+  this is a reason for leaving out the last minutes only.
 * The two ends of the session do not look like the middle. In the first half
   hour prices move more than later, and spreads are wider for the stocks whose
   spread is more than one tick. In the last half hour more shares trade and

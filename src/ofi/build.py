@@ -28,6 +28,12 @@ carried in the column `printable`: 0 on the marked row, 1 on every other row.
 Nasdaq sets the same mark when the waiting order was a hidden one, whose
 trade message then reports the trade. So anything that counts trades or
 traded shares must leave out the rows with printable 0.
+
+Messages that say nothing about orders or trades make no row. One kind of
+them is still noted: the auction-imbalance messages that Nasdaq sends before
+the opening and the closing auction. The report says when they were sent,
+because the minutes before the close in which they are sent are one reason
+why the analysis leaves out the end of the session (see ofi.session).
 """
 
 from __future__ import annotations
@@ -40,7 +46,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from ofi import itch
+from ofi import config, itch
 from ofi.book import BUY, SELL, BookError, OrderBook
 
 # Event types in the message table (the same codes as LOBSTER message files).
@@ -99,6 +105,7 @@ class BookBuilder:
         self.non_printable_executions = 0
         self.trading_actions: list[dict[str, Any]] = []
         self.crosses: list[dict[str, Any]] = []
+        self.imbalance_times: dict[str, list[int]] = {}  # by auction: "O" opening, "C" closing
 
     def apply(self, message: bytes) -> None:
         """Process one ITCH message: update the book and record what happened."""
@@ -175,6 +182,14 @@ class BookBuilder:
                     {"time_ns": time_ns, "type": cross_type.decode("ascii"), "shares": shares, "price": price}
                 )
 
+            elif kind == itch.IMBALANCE:
+                # Sent in the minutes before an auction to say how unbalanced it
+                # is. It changes nothing in the book, so it makes no row: only
+                # the time it was sent is kept, by auction.
+                _paired, _unpaired, _side_letter, stock, _far, _near, _reference, cross_type = fields[4:12]
+                self._check_stock(stock)
+                self.imbalance_times.setdefault(cross_type.decode("ascii"), []).append(time_ns)
+
             elif kind == itch.TRADING_ACTION:
                 stock, state, _reserved, reason = fields[4:8]
                 self._check_stock(stock)
@@ -222,7 +237,31 @@ class BookBuilder:
             "shares_left_ask": self.book.shares_waiting(SELL),
             "trading_actions": self.trading_actions,
             "crosses": self.crosses,
+            "auction_imbalance_messages": {
+                auction: when_sent(times) for auction, times in sorted(self.imbalance_times.items())
+            },
         }
+
+
+def when_sent(times_ns: list[int]) -> dict[str, Any]:
+    """Summarise the times at which a run of messages was sent.
+
+    Gives how many there were, the first and the last time, and how far apart
+    neighbours were: each gap is rounded to the nearest whole second (half a
+    second rounds up) and the gaps are counted. Example: messages sent at 0.0,
+    1.1, 1.9 and 4.0 seconds are 1.1, 0.8 and 2.1 seconds apart, which is
+    counted as {"1": 2, "2": 1}: two gaps of about a second and one of about two.
+    """
+    if not times_ns:
+        raise ValueError("no messages to summarise")
+    second = config.NS_PER_SECOND
+    gaps = Counter((later - earlier + second // 2) // second for earlier, later in zip(times_ns, times_ns[1:]))
+    return {
+        "messages": len(times_ns),
+        "first_time_ns": times_ns[0],
+        "last_time_ns": times_ns[-1],
+        "gaps_to_the_nearest_second": {str(seconds): gaps[seconds] for seconds in sorted(gaps)},
+    }
 
 
 def _side(letter: bytes) -> int:

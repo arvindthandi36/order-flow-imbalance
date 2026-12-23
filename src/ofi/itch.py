@@ -47,6 +47,7 @@ ORDER_REPLACE = b"U"
 TRADE = b"P"
 CROSS_TRADE = b"Q"
 BROKEN_TRADE = b"B"
+IMBALANCE = b"I"
 
 # The message types this project decodes, with the fields after the header.
 LAYOUTS: dict[bytes, struct.Struct] = {
@@ -78,6 +79,9 @@ LAYOUTS: dict[bytes, struct.Struct] = {
     CROSS_TRADE: struct.Struct(HEADER + "Q8sIQc"),
     # match number
     BROKEN_TRADE: struct.Struct(HEADER + "Q"),
+    # paired shares, imbalance shares, imbalance direction, stock, far price,
+    # near price, current reference price, cross type, price variation indicator
+    IMBALANCE: struct.Struct(HEADER + "QQc8sIIIcc"),
 }
 
 # Length in bytes of every message type in the ITCH 5.0 specification. Used to

@@ -22,6 +22,7 @@ from ofi.build import (
     BookBuilder,
     book_columns,
     build_from_file,
+    when_sent,
 )
 
 # Prices in 1/10,000 dollar.
@@ -200,7 +201,7 @@ def test_cross_and_trading_action_are_recorded_without_touching_the_book() -> No
             make.trading_action(t(0), "TEST", b"T"),
             make.add(t(1), 1, b"B", 100, P1000),
             make.cross(t(2), 5_000, P1001, b"O"),
-            make.other(b"I"),  # an imbalance message: counted, otherwise ignored
+            make.other(b"L"),  # a message type the project does not decode: counted, otherwise ignored
         ],
         levels=1,
     )
@@ -219,6 +220,66 @@ def test_cross_and_trading_action_are_recorded_without_touching_the_book() -> No
     assert report["itch_messages"] == 4
     assert report["trading_actions"] == [{"time_ns": t(0), "state": "T", "reason": ""}]
     assert report["crosses"] == [{"time_ns": t(2), "type": "O", "shares": 5_000, "price": P1001}]
+
+
+def test_imbalance_messages_are_timed_by_auction_and_make_no_rows() -> None:
+    builder = build(
+        [
+            make.add(t(1), 1, b"B", 100, P1000),
+            # Four before the opening auction, 1.1, then 0.8, then 2.1 seconds apart ...
+            make.imbalance(t(2), b"O"),
+            make.imbalance(t(2) + 1_100_000_000, b"O"),
+            make.imbalance(t(2) + 1_900_000_000, b"O"),
+            make.imbalance(t(6), b"O"),
+            # ... and one before the closing auction.
+            make.imbalance(t(9), b"C"),
+        ],
+        levels=1,
+    )
+    message_table, book_table = builder.tables()
+    # Only the order made a row: the book did not change after it.
+    assert message_table.to_numpy().tolist() == [[t(1), NEW_ORDER, 1, 100, P1000, +1, 1, 0, A]]
+    assert book_table.to_numpy().tolist() == [[NO_ASK, 0, P1000, 100]]
+    report = builder.report()
+    assert report["itch_messages"] == 6
+    assert report["itch_messages_by_type"] == {"A": 1, "I": 5}
+    assert report["auction_imbalance_messages"] == {
+        "C": {"messages": 1, "first_time_ns": t(9), "last_time_ns": t(9), "gaps_to_the_nearest_second": {}},
+        "O": {
+            "messages": 4,
+            "first_time_ns": t(2),
+            "last_time_ns": t(6),
+            "gaps_to_the_nearest_second": {"1": 2, "2": 1},
+        },
+    }
+
+
+def test_a_day_with_no_imbalance_messages_reports_none() -> None:
+    assert build(HAND_WORKED).report()["auction_imbalance_messages"] == {}
+
+
+def test_when_sent_counts_the_gaps_between_neighbours_to_the_nearest_second() -> None:
+    # Gaps of 1.1 s, 0.8 s and 2.1 s: two of about one second, one of about two.
+    times = [0, 1_100_000_000, 1_900_000_000, 4_000_000_000]
+    assert when_sent(times) == {
+        "messages": 4,
+        "first_time_ns": 0,
+        "last_time_ns": 4_000_000_000,
+        "gaps_to_the_nearest_second": {"1": 2, "2": 1},
+    }
+    # Exactly half a second rounds up, a nanosecond less rounds down, and gaps
+    # are listed in order of size (10 after 2, not before it as text would sort).
+    times = [0, 500_000_000, 999_999_999, 10_999_999_999, 12_999_999_999]
+    assert when_sent(times)["gaps_to_the_nearest_second"] == {"0": 1, "1": 1, "2": 1, "10": 1}
+    assert list(when_sent(times)["gaps_to_the_nearest_second"]) == ["0", "1", "2", "10"]
+    assert when_sent([7]) == {
+        "messages": 1,
+        "first_time_ns": 7,
+        "last_time_ns": 7,
+        "gaps_to_the_nearest_second": {},
+    }
+    with pytest.raises(ValueError, match="no messages"):
+        when_sent([])
 
 
 def test_executed_with_price_counts_prints_away_from_the_order_price() -> None:
@@ -254,6 +315,7 @@ def test_executed_with_price_counts_prints_away_from_the_order_price() -> None:
         make.trade(t(1), b"B", 30, P1001, ticker="OTHR"),
         make.cross(t(1), 5_000, P1001, b"O", ticker="OTHR"),
         make.trading_action(t(1), "OTHR", b"T"),
+        make.imbalance(t(1), b"O", ticker="OTHR"),
     ],
 )
 def test_a_message_that_names_another_stock_stops_the_build(message: bytes) -> None:

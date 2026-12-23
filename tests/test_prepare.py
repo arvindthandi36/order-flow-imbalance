@@ -104,6 +104,8 @@ def test_pipeline_rebuilds_the_hand_worked_book_from_a_gzip_file(tiny_project: P
     assert stock["crosses"] == [
         {"time_ns": t(13), "type": "C", "shares": 5_000, "price": P1001, "best_bid": 100_000, "best_ask": 100_300}
     ]
+    # The miniature day has no auction-imbalance messages.
+    assert stock["auction_imbalance_messages"] == {}
     assert stock["checks"]["executions_at_best_regular_hours"] == 2
     assert stock["checks"]["rows_differing_from_replayed_messages"] == 0
     assert stock["checks"]["shares_left_gap_bid"] == 0

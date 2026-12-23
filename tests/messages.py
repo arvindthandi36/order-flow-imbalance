@@ -103,6 +103,13 @@ def cross(
     )
 
 
+def imbalance(time_ns: int, cross_type: bytes, ticker: str = "TEST", locate: int = 1) -> bytes:
+    """An auction-imbalance message with nothing to match: no shares, no prices."""
+    return itch.LAYOUTS[itch.IMBALANCE].pack(
+        *_header(itch.IMBALANCE, locate, time_ns), 0, 0, b"N", _stock(ticker), 0, 0, 0, cross_type, b" "
+    )
+
+
 def other(kind: bytes, locate: int = 1) -> bytes:
     """A message of a type the project does not decode, of the right length."""
     length = itch.MESSAGE_LENGTHS[kind]

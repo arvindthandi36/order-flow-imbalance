@@ -228,6 +228,27 @@ SPEC_EXAMPLES: dict[bytes, tuple[bytes, tuple[object, ...]]] = {
         ),
         (b"B", 14, 0, NINE_THIRTY_NS, 424_242),
     ),
+    # (This one is a real message: the first of its type for AAPL in the file
+    # of 27 March 2019, cut into fields by the specification's field table.)
+    itch.IMBALANCE: (
+        bytes.fromhex(
+            "49"  # message type "I" (Net Order Imbalance Indicator)
+            "000e"  # stock locate 14
+            "0000"  # tracking number 0
+            "1efee391e35f"  # timestamp 34,080,088,515,423 ns = 09:28:00.088515423
+            "0000000000032989"  # paired shares 207,241: what the auction could match (8 bytes)
+            "0000000000000000"  # imbalance shares 0: nothing left over (8 bytes)
+            "4e"  # imbalance direction "N" (no imbalance)
+            "4141504c20202020"  # stock "AAPL"
+            "001cd02c"  # far price 1,888,300 = $188.83
+            "001cd02c"  # near price 1,888,300
+            "001cd02c"  # current reference price 1,888,300
+            "4f"  # cross type "O" (the opening auction)
+            "4c"  # price variation indicator "L"
+        ),
+        (b"I", 14, 0, 34_080_088_515_423, 207_241, 0, b"N", b"AAPL    ", 1_888_300, 1_888_300, 1_888_300,
+         b"O", b"L"),
+    ),
 }  # fmt: skip
 
 
