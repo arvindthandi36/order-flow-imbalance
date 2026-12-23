@@ -10,6 +10,8 @@ The steps run in this order, each reading what the ones before it wrote:
 4. ofi.day_checks   both days through the same checks
 5. ofi.profile      the session minute by minute, and its figure
 6. ofi.imbalance    order flow imbalance, event by event and in windows
+7. ofi.regressions  price change against imbalance: fit, intervals, depth, out of sample, prediction
+8. ofi.regression_plots   the two figures of the regressions
 
 Each step writes its numbers to the results folder. On a first run the source
 files are downloaded (Nasdaq's file is 5.5 GB) and their addresses, download
@@ -25,7 +27,7 @@ from __future__ import annotations
 import time
 from types import ModuleType
 
-from ofi import day_checks, day_choice, imbalance, lobster, prepare, profile
+from ofi import day_checks, day_choice, imbalance, lobster, prepare, profile, regression_plots, regressions
 
 # Each step is a module whose run() function can be called with no arguments.
 STEPS: tuple[tuple[ModuleType, str], ...] = (
@@ -35,6 +37,8 @@ STEPS: tuple[tuple[ModuleType, str], ...] = (
     (day_checks, "put both days through the same checks"),
     (profile, "measure the session minute by minute and draw it"),
     (imbalance, "compute the order flow imbalance and cut it into windows"),
+    (regressions, "fit the regressions and their intervals"),
+    (regression_plots, "draw the figures of the regressions"),
 )
 
 
