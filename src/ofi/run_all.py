@@ -13,7 +13,10 @@ The steps run in this order, each reading what the ones before it wrote:
 Each step writes its numbers to the results folder. On a first run the source
 files are downloaded (Nasdaq's file is 5.5 GB) and their addresses, download
 times and fingerprints are recorded in data/manifest.json. Later runs need no
-network: each file on disk is checked against its recorded fingerprint.
+network. What they read from disk (LOBSTER's files, the saved pages, and the
+per-stock files cut from Nasdaq's file) is first checked against the
+fingerprint recorded for it. Nasdaq's file itself is read, and checked in the
+same way, only when that cut has to be made again (see ofi.prepare).
 """
 
 from __future__ import annotations

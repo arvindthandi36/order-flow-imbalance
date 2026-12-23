@@ -241,6 +241,64 @@ def test_a_damaged_split_report_is_treated_as_no_report(
     assert json.loads(prepare.split_report_path().read_text())["report"] == first["file"]
 
 
+def test_the_split_report_records_what_the_split_was_made_from_and_what_it_wrote(tiny_project: Path) -> None:
+    prepare.run(workers=1)
+    report = json.loads(prepare.split_report_path().read_text())
+    assert report["made_with"] == {
+        "settings": {"file": config.ITCH_FILENAME, "tickers": ["TEST"]},
+        "source_sha256": SOURCE_RECORD["sha256"],  # the day's file, as the manifest records it
+        "code_sha256": prepare.SPLIT_CODE_SHA256,
+    }
+    # Each file the split wrote, with its size and fingerprint.
+    assert list(report["files"]) == ["market.itch", "TEST.itch"]
+    for name, recorded in report["files"].items():
+        content = (tiny_project / "interim" / name).read_bytes()
+        assert recorded == {"bytes": len(content), "sha256": hashlib.sha256(content).hexdigest()}
+
+
+@pytest.mark.parametrize("name", ["TEST.itch", "market.itch"])
+def test_a_split_file_that_changed_on_disk_is_made_again(
+    tiny_project: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], name: str
+) -> None:
+    calls = count_calls(tiny_project, monkeypatch)
+    first = prepare.run(workers=1)
+    path = tiny_project / "interim" / name
+    whole = path.read_bytes()
+    # One byte of the file changes: same length, other contents.
+    path.write_bytes(whole[:-1] + bytes([whole[-1] ^ 1]))
+    capsys.readouterr()
+    assert prepare.run(workers=1) == first  # not the numbers of the damaged file
+    assert len(calls) == 2  # the day's file was read again
+    assert path.read_bytes() == whole
+    assert "a file of the earlier split is not as it was written" in capsys.readouterr().out
+    # Nothing changed since: the next run reuses the split.
+    assert prepare.run(workers=1) == first
+    assert len(calls) == 2
+
+
+def test_another_copy_of_the_days_file_redoes_the_split(tiny_project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = count_calls(tiny_project, monkeypatch)
+    prepare.run(workers=1)
+    # The manifest now records a file of the same name with another fingerprint.
+    other_copy = {**SOURCE_RECORD, "sha256": "1e" * 32}
+    write_json(tiny_project / "manifest.json", {"files": {config.ITCH_FILENAME: other_copy}})
+    prepare.run(workers=1)
+    assert len(calls) == 2
+    assert json.loads(prepare.split_report_path().read_text())["made_with"]["source_sha256"] == "1e" * 32
+
+
+def test_a_split_report_from_before_fingerprints_were_recorded_is_not_trusted(
+    tiny_project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = count_calls(tiny_project, monkeypatch)
+    first = prepare.run(workers=1)
+    report = json.loads(prepare.split_report_path().read_text())
+    del report["files"]
+    write_json(prepare.split_report_path(), report)
+    assert prepare.run(workers=1) == first
+    assert len(calls) == 2
+
+
 def test_force_redoes_the_split(tiny_project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     calls = count_calls(tiny_project, monkeypatch)
     first = prepare.run(workers=1)

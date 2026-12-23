@@ -13,8 +13,10 @@ Stages:
 The download and the split are slow (minutes), so their results are kept and
 reused: the download if the file on disk matches its recorded checksum, the
 split if it was made from the same file, for the same stocks, by the same
-code. The build and the check take seconds and are redone on every run, so
-the tables and the numbers in the summary always come from the current code.
+code, and if the files it wrote still have the fingerprints recorded when
+they were written. The build and the check take seconds and are redone on
+every run, so the tables and the numbers in the summary always come from the
+current code.
 
 Only the summary is small enough to keep in version control. Everything else
 is rebuilt from Nasdaq's file by this script.
@@ -40,7 +42,7 @@ from ofi import config, itch
 from ofi.book_checks import check_tables
 from ofi.build import CROSS, build_from_file
 from ofi.days import events_by_type, table_paths
-from ofi.download import fetch_itch_file, read_manifest
+from ofi.download import fetch_itch_file, file_digests, read_manifest
 from ofi.files import write_json, write_table
 
 def stock_file(ticker: str) -> Path:
@@ -73,20 +75,37 @@ def code_checksum(module: ModuleType) -> str:
 SPLIT_CODE_SHA256: str = code_checksum(itch)
 
 
+def split_made_with() -> dict[str, Any]:
+    """What a split depends on: the day's file as the manifest records it, the stocks, and the code."""
+    recorded = read_manifest(config.MANIFEST_PATH)["files"].get(config.ITCH_FILENAME, {})
+    return {
+        "settings": split_settings(),
+        "source_sha256": recorded.get("sha256"),
+        "code_sha256": SPLIT_CODE_SHA256,
+    }
+
+
+def fingerprints(paths: list[Path]) -> dict[str, dict[str, Any]]:
+    """The size and the SHA-256 fingerprint of each file, by its name."""
+    return {path.name: {"bytes": path.stat().st_size, "sha256": file_digests(path)["sha256"]} for path in paths}
+
+
 def split_stage(force: bool = False) -> dict[str, Any]:
     """Stream the day's file once and keep only the five stocks' messages."""
     # An earlier result is reused only if it was made from the same file, for
-    # the same stocks, by the same code.
-    made_with = {"settings": split_settings(), "code_sha256": SPLIT_CODE_SHA256}
+    # the same stocks, by the same code, and if the files it wrote still have
+    # the fingerprints recorded when they were written.
     outputs = [stock_file(name) for name in (itch.MARKET, *config.TICKERS)]
     if not force and split_report_path().exists() and all(path.exists() for path in outputs):
         try:
             cached = json.loads(split_report_path().read_text())
         except json.JSONDecodeError:
             cached = None  # a damaged report says nothing: the split is done again
-        if isinstance(cached, dict) and cached.get("made_with") == made_with:
-            earlier: dict[str, Any] = cached["report"]
-            return earlier
+        if isinstance(cached, dict) and cached.get("made_with") == split_made_with():
+            if cached.get("files") == fingerprints(outputs):
+                earlier: dict[str, Any] = cached["report"]
+                return earlier
+            print("a file of the earlier split is not as it was written: splitting again", flush=True)
     # The report is written last and removed first, so that a run that is
     # interrupted part-way is never mistaken for a finished one.
     split_report_path().unlink(missing_ok=True)
@@ -98,7 +117,12 @@ def split_stage(force: bool = False) -> dict[str, Any]:
     with gzip.open(raw_path, "rb") as source:
         report = dataclasses.asdict(itch.split_by_stock(source, config.INTERIM_DIR, config.TICKERS))
     report["settings"] = split_settings()
-    write_json(split_report_path(), {"made_with": made_with, "report": report})
+    # split_made_with is read now, after the download: the download is what
+    # writes the manifest's record of the day's file.
+    write_json(
+        split_report_path(),
+        {"made_with": split_made_with(), "files": fingerprints(outputs), "report": report},
+    )
     print(f"split {report['total_messages']:,} messages in {time.perf_counter() - started:.0f} s")
     return report
 
