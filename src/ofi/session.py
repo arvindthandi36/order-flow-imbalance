@@ -83,8 +83,10 @@ def rows_between(time_ns: np.ndarray, start_ns: int, end_ns: int) -> tuple[int, 
     """The rows whose time t has start_ns <= t < end_ns, as positions (first, last).
 
     The rows are first, first + 1, ..., last - 1, so there are last - first of
-    them. `time_ns` must be in time order. Because it is, each end is found by
-    binary search (repeated halving) and not by looking at every row.
+    them. `time_ns` must be in time order, which is checked first by reading
+    every row once. Each end is then found by binary search (repeated halving).
+    To cut a table into many intervals, use interval_sums or last_row_before,
+    which take all the edges in one call and so check the order only once.
     """
     require_in_time_order(time_ns)
     # side="left" gives the position of the first row whose time is >= the instant.
@@ -123,18 +125,32 @@ def in_force_at(time_ns: np.ndarray, values: np.ndarray, instants: np.ndarray) -
     return np.where(row >= 0, np.asarray(values, dtype=float)[np.maximum(row, 0)], np.nan)
 
 
+def require_increasing_edges(edges_ns: np.ndarray) -> None:
+    """Raise an error unless the edges are at least two times, each later than the one before."""
+    if len(edges_ns) < 2 or bool((np.diff(edges_ns) <= 0).any()):
+        raise ValueError("the interval edges must be at least two times in increasing order")
+
+
 def interval_sums(time_ns: np.ndarray, values: np.ndarray, edges_ns: np.ndarray) -> np.ndarray:
     """Add up `values` over the rows whose time falls in each interval [edges[i], edges[i+1]).
+
+    Each interval is added up on its own, from its own rows only. Whole numbers
+    therefore stay exact, and a value that is not known (NaN) makes the sum of
+    its own interval NaN and leaves every other interval alone.
 
     Example: rows at times [5, 7, 7, 9] with values [1, 2, 3, 4] and edges
     [5, 7, 10] give [1, 9]: the row at 5 is in the first interval, and the two
     rows at 7 and the row at 9 are in the second.
     """
-    require_in_time_order(time_ns)
-    first = np.searchsorted(time_ns, edges_ns, side="left")  # the first row at or after each edge
-    running = np.concatenate(([0], np.cumsum(values)))  # the total of the rows before each position
-    result: np.ndarray = running[first[1:]] - running[first[:-1]]
-    return result
+    times = np.asarray(time_ns)
+    amounts = np.asarray(values)
+    edges = np.asarray(edges_ns)
+    require_in_time_order(times)
+    require_increasing_edges(edges)
+    if len(times) != len(amounts):
+        raise ValueError(f"{len(times)} times but {len(amounts)} values")
+    first = np.searchsorted(times, edges, side="left")  # the first row at or after each edge
+    return np.array([amounts[start:end].sum() for start, end in zip(first[:-1], first[1:])])
 
 
 def time_weighted_means(
@@ -155,37 +171,43 @@ def time_weighted_means(
     seconds averages (2 x 10 + 4 x 50) / 60 = 220 / 60 = 3.67 ticks over the
     minute. The plain average of the two quotes, 3, would count the short-lived
     one as much as the one that stood five times longer.
+
+    How it is worked out: the time from the first edge to the last is cut at
+    every edge and at every row in between. Between two neighbouring cuts one
+    value is in force, for a whole number of nanoseconds. An interval's average
+    is  sum(value x nanoseconds) / sum(nanoseconds)  over its own pieces. The
+    lengths are whole numbers, so they are exact: a quantity known for a whole
+    minute is reported as known for exactly 60 seconds.
     """
     times = np.asarray(time_ns, dtype=np.int64)
     edges = np.asarray(edges_ns, dtype=np.int64)
+    heights = np.asarray(values, dtype=float)
     require_in_time_order(times)
-    if len(edges) < 2 or bool((np.diff(edges) <= 0).any()):
-        raise ValueError("the interval edges must be at least two times in increasing order")
-    if len(times) != len(values):
-        raise ValueError(f"{len(times)} times but {len(values)} values")
+    require_increasing_edges(edges)
+    if len(times) != len(heights):
+        raise ValueError(f"{len(times)} times but {len(heights)} values")
+    intervals = len(edges) - 1
     if len(times) == 0:
-        return np.full(len(edges) - 1, np.nan), np.zeros(len(edges) - 1)
+        return np.full(intervals, np.nan), np.zeros(intervals)
 
-    known = ~np.isnan(np.asarray(values, dtype=float))
-    height = np.where(known, values, 0.0)  # the quantity, with 0 where it is not known
-    lasting_s = np.diff(times) / NS  # how long each value but the last stays in force
+    # The cuts: every edge, and every row time strictly between the first and
+    # the last edge, in order and each instant once.
+    cuts = np.union1d(times[(times > edges[0]) & (times < edges[-1])], edges)
+    piece_start = cuts[:-1]
+    piece_ns = np.diff(cuts)  # the length of each piece, in whole nanoseconds
+    # The value that stands during a piece is that of the last row at or before
+    # the piece's start: a row stamped exactly at the start counts for the whole
+    # piece. (in_force_at answers another question, the value as an instant
+    # begins, and so looks strictly before the instant.) side="right" gives the
+    # first row after the start. Where no row is that early, nothing is known yet.
+    row = np.searchsorted(times, piece_start, side="right") - 1
+    height = np.where(row >= 0, heights[np.maximum(row, 0)], np.nan)
+    known = ~np.isnan(height)
+    interval = np.searchsorted(edges, piece_start, side="right") - 1  # the interval each piece lies in
 
-    # Running totals at each row's own time: the area under the steps so far
-    # (value x seconds), and the seconds so far in which the value was known.
-    area = np.concatenate(([0.0], np.cumsum(height[:-1] * lasting_s)))
-    seconds = np.concatenate(([0.0], np.cumsum(known[:-1] * lasting_s)))
-
-    # The same two totals at each interval edge. The row in force at an edge is
-    # the last row at or before it (side="right" finds the first row after it).
-    row = np.searchsorted(times, edges, side="right") - 1
-    started = row >= 0  # False for an edge that comes before the first row
-    row = np.maximum(row, 0)
-    since_row_s = (edges - times[row]) / NS
-    area_at_edge = np.where(started, area[row] + height[row] * since_row_s, 0.0)
-    seconds_at_edge = np.where(started, seconds[row] + known[row] * since_row_s, 0.0)
-
-    area_in_interval = np.diff(area_at_edge)
-    seconds_known = np.diff(seconds_at_edge)
+    # np.bincount adds up the weights of the pieces of each interval.
+    ns_known = np.bincount(interval[known], weights=piece_ns[known], minlength=intervals)
+    area = np.bincount(interval[known], weights=height[known] * piece_ns[known], minlength=intervals)
     with np.errstate(invalid="ignore", divide="ignore"):
-        means = np.where(seconds_known > 0, area_in_interval / seconds_known, np.nan)
-    return means, seconds_known
+        means = np.where(ns_known > 0, area / ns_known, np.nan)
+    return means, ns_known / NS

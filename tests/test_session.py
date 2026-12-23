@@ -114,6 +114,30 @@ def test_interval_sums_add_up_the_rows_inside_each_interval() -> None:
     assert interval_sums(np.array([], dtype=np.int64), np.array([], dtype=np.int64), np.array([0, 10])).tolist() == [0]
 
 
+def test_interval_sums_keep_each_interval_to_itself() -> None:
+    times = np.array([5, 7, 7, 9])
+    # A value that is not known spoils the sum of its own interval and of no other.
+    sums = interval_sums(times, np.array([NAN, 2.0, 3.0, 4.0]), np.array([5, 7, 10]))
+    assert math.isnan(sums[0])
+    assert sums[1] == 9.0
+    # A huge value in one interval costs the next one no digits: 0.3 + 0.3 is 0.6 exactly.
+    assert interval_sums(np.array([1, 2, 3]), np.array([1e16, 0.3, 0.3]), np.array([0, 2, 4])).tolist() == [1e16, 0.6]
+    # Whole numbers stay whole numbers, however large: 2**62 + 1 is not a number that 64-bit floating point can hold.
+    big = interval_sums(np.array([1, 2]), np.array([2**62, 1], dtype=np.int64), np.array([0, 5]))
+    assert big.dtype == np.int64
+    assert big.tolist() == [2**62 + 1]
+
+
+def test_interval_sums_refuse_bad_edges_and_tables_that_do_not_match() -> None:
+    times = np.array([5, 7, 7, 9])
+    values = np.array([1, 2, 3, 4])
+    for edges in ([10, 5], [5], [], [5, 5], [0, 7, 7]):
+        with pytest.raises(ValueError, match="increasing order"):
+            interval_sums(times, values, np.array(edges, dtype=np.int64))
+    with pytest.raises(ValueError, match="4 times but 5 values"):
+        interval_sums(times, np.array([1, 2, 3, 4, 5]), np.array([0, 10]))
+
+
 def test_times_that_run_backwards_are_refused() -> None:
     backwards = np.array([5, 9, 7])
     with pytest.raises(ValueError, match="not in order"):
@@ -122,6 +146,8 @@ def test_times_that_run_backwards_are_refused() -> None:
         interval_sums(backwards, np.array([1, 2, 3]), np.array([0, 10]))
     with pytest.raises(ValueError, match="not in order"):
         rows_between(backwards, 0, 10)
+    with pytest.raises(ValueError, match="not in order"):
+        rows_between(np.array([9, 5]), 0, 10)  # two rows are enough to be out of order
     with pytest.raises(ValueError, match="not in order"):
         last_row_before(backwards, np.array([6]))
     with pytest.raises(ValueError, match="not in order"):
@@ -178,6 +204,36 @@ def test_a_row_replaced_at_the_same_instant_carries_no_weight() -> None:
     # Three rows share the time 10 s. Only the last of them stays in force, so 999 never counts.
     averages, _ = means([0, 10, 10, 10], [2, 999, 999, 4], [0, 60])
     assert averages == pytest.approx([220 / 60])
+
+
+def test_tied_rows_on_an_edge_hand_over_to_the_last_of_them() -> None:
+    # Two rows are stamped exactly 60 s. The minute that starts there is all 8 (the last of the
+    # two), and neither row counts in the minute that ends there.
+    averages, seconds = means([0, 60, 60], [2, 999, 8], [0, 60, 120])
+    assert averages == [2.0, 8.0]
+    assert seconds == [60.0, 60.0]
+
+
+def test_time_weighted_means_are_exact_at_real_times_of_day() -> None:
+    # Real time stamps are about 3.6e13 nanoseconds, and a book has a long history before the
+    # interval asked about. Neither may cost the answer a single digit.
+    ten = 36_000 * S  # 10:00:00
+    #   04:00:00   a spread of 19,999,998 ticks, which stands for five and a half hours
+    #   09:30:00   1 tick
+    #   then, in the minute from 10:00:00: 1 tick restated 0.123456789 s in, 2 ticks from 15 s in,
+    #   1 tick again from 45 s in.
+    times = np.array([14_400 * S, 34_200 * S, ten + 123_456_789, ten + 15 * S, ten + 45 * S], dtype=np.int64)
+    spreads = np.array([19_999_998.0, 1.0, 1.0, 2.0, 1.0])
+    edges = np.array([ten - 60 * S, ten, ten + 60 * S, ten + 120 * S], dtype=np.int64)
+    averages, seconds = time_weighted_means(times, spreads, edges)
+    # 09:59: 1 tick throughout. 10:00: (1 x 15 + 2 x 30 + 1 x 15) / 60 = 90 / 60 = 1.5. 10:01: 1 tick.
+    assert averages.tolist() == [1.0, 1.5, 1.0]
+    assert seconds.tolist() == [60.0, 60.0, 60.0]  # exactly: lengths are counted in whole nanoseconds
+    # A first row that comes 5,742,728 ns into its minute leaves 59,994,257,272 ns known.
+    late = np.array([34_200 * S + 5_742_728], dtype=np.int64)
+    averages, seconds = time_weighted_means(late, np.array([1.0]), np.array([34_200 * S, 34_260 * S], dtype=np.int64))
+    assert averages.tolist() == [1.0]
+    assert seconds.tolist() == [59_994_257_272 / S]
 
 
 def test_time_weighted_means_with_no_rows_or_bad_edges() -> None:
