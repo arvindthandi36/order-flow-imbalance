@@ -13,8 +13,8 @@ Stages:
 The download and the split are slow (minutes), so their results are kept and
 reused: the download if the file on disk matches its recorded checksum, the
 split if it was made from the same file, for the same stocks, by the same
-code, and if the files it wrote still have the fingerprints recorded when
-they were written. The build and the check take seconds and are redone on
+code, and if the files it wrote and the numbers it reported still have the
+fingerprints recorded when they were written. The build and the check take seconds and are redone on
 every run, so the tables and the numbers in the summary always come from the
 current code.
 
@@ -75,14 +75,45 @@ def code_checksum(module: ModuleType) -> str:
 SPLIT_CODE_SHA256: str = code_checksum(itch)
 
 
+def source_record() -> dict[str, Any] | None:
+    """What the manifest records about the day's file, or None if it holds no record of it.
+
+    The manifest is a file that can be edited by hand. If it does not have the
+    shape the download step writes, the run stops with an error that names it.
+    """
+    path = config.MANIFEST_PATH
+    manifest = read_manifest(path)
+    files = manifest.get("files") if isinstance(manifest, dict) else None
+    if not isinstance(files, dict):
+        raise ValueError(
+            f'{path} does not have the shape of a manifest: it should hold "files", with one entry for each '
+            "downloaded file. Restore the last committed version, then run again."
+        )
+    recorded = files.get(config.ITCH_FILENAME)
+    if recorded is None:
+        return None
+    if not isinstance(recorded, dict) or not isinstance(recorded.get("sha256"), str):
+        raise ValueError(
+            f'{path}: the entry for {config.ITCH_FILENAME} should hold the fingerprint of that file as "sha256". '
+            "Restore the last committed version, then run again."
+        )
+    return recorded
+
+
 def split_made_with() -> dict[str, Any]:
     """What a split depends on: the day's file as the manifest records it, the stocks, and the code."""
-    recorded = read_manifest(config.MANIFEST_PATH)["files"].get(config.ITCH_FILENAME, {})
+    recorded = source_record()
     return {
         "settings": split_settings(),
-        "source_sha256": recorded.get("sha256"),
+        "source_sha256": None if recorded is None else recorded["sha256"],
         "code_sha256": SPLIT_CODE_SHA256,
     }
+
+
+def report_fingerprint(report: dict[str, Any]) -> str:
+    """SHA-256 of a split's numbers, written as JSON in one fixed way (sorted names, no spaces)."""
+    text = json.dumps(report, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def fingerprints(paths: list[Path]) -> dict[str, dict[str, Any]]:
@@ -90,22 +121,48 @@ def fingerprints(paths: list[Path]) -> dict[str, dict[str, Any]]:
     return {path.name: {"bytes": path.stat().st_size, "sha256": file_digests(path)["sha256"]} for path in paths}
 
 
+def earlier_split(outputs: list[Path]) -> dict[str, Any] | None:
+    """The numbers of the split already on disk, or None if that split cannot be reused.
+
+    An earlier split is reused only if it was made from the same file, for the
+    same stocks, by the same code, and if its numbers and the files it wrote
+    still have the fingerprints recorded when they were written. A report that
+    is damaged, or that does not have the shape this program writes, says
+    nothing: the split is done again.
+    """
+    if not split_report_path().exists() or not all(path.exists() for path in outputs):
+        return None
+    try:
+        cached = json.loads(split_report_path().read_text())
+    except ValueError:  # not text, or not JSON
+        return None
+    if not isinstance(cached, dict) or cached.get("made_with") != split_made_with():
+        return None
+    report = cached.get("report")
+    try:
+        # The numbers are checked before the files: they take no time to check.
+        numbers_as_written = isinstance(report, dict) and cached.get("report_sha256") == report_fingerprint(report)
+    except ValueError:  # a number that JSON cannot hold, which this program never writes
+        numbers_as_written = False
+    if not isinstance(report, dict) or not numbers_as_written:
+        print("the numbers of the earlier split are not as they were written: splitting again", flush=True)
+        return None
+    if cached.get("files") != fingerprints(outputs):
+        print("a file of the earlier split is not as it was written: splitting again", flush=True)
+        return None
+    return report
+
+
 def split_stage(force: bool = False) -> dict[str, Any]:
     """Stream the day's file once and keep only the five stocks' messages."""
-    # An earlier result is reused only if it was made from the same file, for
-    # the same stocks, by the same code, and if the files it wrote still have
-    # the fingerprints recorded when they were written.
     outputs = [stock_file(name) for name in (itch.MARKET, *config.TICKERS)]
-    if not force and split_report_path().exists() and all(path.exists() for path in outputs):
-        try:
-            cached = json.loads(split_report_path().read_text())
-        except json.JSONDecodeError:
-            cached = None  # a damaged report says nothing: the split is done again
-        if isinstance(cached, dict) and cached.get("made_with") == split_made_with():
-            if cached.get("files") == fingerprints(outputs):
-                earlier: dict[str, Any] = cached["report"]
-                return earlier
-            print("a file of the earlier split is not as it was written: splitting again", flush=True)
+    # A manifest of the wrong shape stops the run here, before the minutes that
+    # a split takes are spent on a result that could not be recorded.
+    source_record()
+    if not force:
+        earlier = earlier_split(outputs)
+        if earlier is not None:
+            return earlier
     # The report is written last and removed first, so that a run that is
     # interrupted part-way is never mistaken for a finished one.
     split_report_path().unlink(missing_ok=True)
@@ -121,7 +178,12 @@ def split_stage(force: bool = False) -> dict[str, Any]:
     # writes the manifest's record of the day's file.
     write_json(
         split_report_path(),
-        {"made_with": split_made_with(), "files": fingerprints(outputs), "report": report},
+        {
+            "made_with": split_made_with(),
+            "files": fingerprints(outputs),
+            "report_sha256": report_fingerprint(report),
+            "report": report,
+        },
     )
     print(f"split {report['total_messages']:,} messages in {time.perf_counter() - started:.0f} s")
     return report
@@ -258,7 +320,7 @@ def run(force: bool = False, workers: int | None = None) -> dict[str, Any]:
         raise ValueError("the file does not end with the 'end of messages' System Event: it is incomplete")
 
     summary = {
-        "source": read_manifest(config.MANIFEST_PATH)["files"].get(config.ITCH_FILENAME),
+        "source": source_record(),
         "file": split_report,
         "add_orders_cross_check": add_orders,
         "system_events": events,

@@ -530,6 +530,30 @@ def test_fetch_small_file_refuses_a_copy_that_changed_after_it_was_recorded(
         fetch_small_file("https://example.invalid/page", dest, manifest, "page")
 
 
+def test_fetch_small_file_leaves_no_cut_off_file_under_the_final_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(downloader, "_open", lambda url: FakeResponse(b"the whole page"))
+    dest, manifest = tmp_path / "page.html", tmp_path / "manifest.json"
+    write_whole = Path.write_bytes
+
+    def write_half_then_fail(path: Path, data: bytes) -> int:
+        write_whole(path, data[: len(data) // 2])
+        raise OSError("the disk is full")
+
+    # The write stops half-way, as it would if the run were killed.
+    with monkeypatch.context() as patched:
+        patched.setattr(Path, "write_bytes", write_half_then_fail)
+        with pytest.raises(OSError, match="the disk is full"):
+            fetch_small_file("https://example.invalid/page", dest, manifest, "page")
+    assert not dest.exists()  # the final name was never given to half a file
+    assert read_manifest(manifest) == {"files": {}}
+
+    # The next run downloads the page again, and nothing temporary is left behind.
+    assert fetch_small_file("https://example.invalid/page", dest, manifest, "page") == b"the whole page"
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["manifest.json", "page.html"]
+
+
 @pytest.fixture
 def fake_nasdaq(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, int]:
     """Point the downloader at a temporary folder and a fake server that holds GZIP_FILE."""

@@ -12,8 +12,11 @@ How the file is known to be right. The first time, there is nothing to compare
 it with, so the file is tested against itself: a gzip file carries a checksum
 of its unpacked contents, which fails if any part of the download is damaged
 or out of place. Only then are its size and fingerprints written to the
-manifest (data/manifest.json). Every later run compares the file on disk with
-that record.
+manifest (data/manifest.json). Every later run of this download step compares
+the file on disk with that record. ofi.prepare does not read the day's file
+again as long as it can reuse its split: that is, as long as the split files
+match their recorded fingerprints and the record of the day's file is
+unchanged.
 """
 
 from __future__ import annotations
@@ -300,7 +303,11 @@ def fetch_small_file(url: str, dest: Path, manifest_path: Path, name: str) -> by
     with _open(url) as response:
         content = response.read()
     dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_bytes(content)
+    # Written under a temporary name and renamed when complete, so that the
+    # final name only ever refers to a whole file.
+    partial = dest.with_name(dest.name + ".partial")
+    partial.write_bytes(content)
+    partial.replace(dest)
     record_in_manifest(
         manifest_path,
         name,

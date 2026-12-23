@@ -276,6 +276,147 @@ def test_a_split_file_that_changed_on_disk_is_made_again(
     assert len(calls) == 2
 
 
+def test_the_split_report_carries_a_fingerprint_of_its_numbers(tiny_project: Path) -> None:
+    summary = prepare.run(workers=1)
+    saved = json.loads(prepare.split_report_path().read_text())
+    # The fingerprint is the SHA-256 of the numbers as JSON with sorted names and no spaces.
+    text = json.dumps(saved["report"], sort_keys=True, separators=(",", ":"))
+    assert saved["report_sha256"] == hashlib.sha256(text.encode()).hexdigest()
+    assert saved["report_sha256"] == prepare.report_fingerprint(summary["file"])
+    # The order in which the numbers are written does not matter, their values do.
+    assert prepare.report_fingerprint({"a": 1, "b": [2, 3]}) == prepare.report_fingerprint({"b": [2, 3], "a": 1})
+    assert prepare.report_fingerprint({"a": 1, "b": [2, 3]}) != prepare.report_fingerprint({"a": 1, "b": [3, 2]})
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [("total_messages", 999), ("ended_with_marker", False), ("kept_messages", {"market": 3, "TEST": 15})],
+)
+def test_split_numbers_that_were_changed_by_hand_are_not_reused(
+    tiny_project: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    name: str,
+    value: Any,
+) -> None:
+    calls = count_calls(tiny_project, monkeypatch)
+    first = prepare.run(workers=1)
+    saved = json.loads(prepare.split_report_path().read_text())
+    assert saved["report"][name] != value
+    saved["report"][name] = value  # the record of what the split was made from and wrote is untouched
+    write_json(prepare.split_report_path(), saved)
+    capsys.readouterr()
+    assert prepare.run(workers=1) == first  # the numbers come from the day's file, not from the edit
+    assert len(calls) == 2
+    assert "the numbers of the earlier split are not as they were written" in capsys.readouterr().out
+    assert json.loads(prepare.results_path().read_text())["file"][name] == first["file"][name]
+    # Nothing changed since: the next run reuses the split.
+    assert prepare.run(workers=1) == first
+    assert len(calls) == 2
+
+
+@pytest.mark.parametrize("change", ["no report", "null", "a list", "text", "no fingerprint"])
+def test_a_split_report_of_the_wrong_shape_is_treated_as_no_report(
+    tiny_project: Path, monkeypatch: pytest.MonkeyPatch, change: str
+) -> None:
+    calls = count_calls(tiny_project, monkeypatch)
+    first = prepare.run(workers=1)
+    saved = json.loads(prepare.split_report_path().read_text())
+    # What the split was made from and what it wrote stay as recorded.
+    if change == "no report":
+        del saved["report"]
+    elif change == "no fingerprint":
+        del saved["report_sha256"]
+    else:
+        saved["report"] = {"null": None, "a list": [1, 2], "text": "twenty messages"}[change]
+    write_json(prepare.split_report_path(), saved)
+    assert prepare.run(workers=1) == first  # no crash: the split was simply done again
+    assert len(calls) == 2
+    assert json.loads(prepare.split_report_path().read_text())["report"] == first["file"]
+
+
+@pytest.mark.parametrize("part", ["made_with", "files"])
+@pytest.mark.parametrize("wrong", [None, [], "text", {}])
+def test_a_split_report_with_a_wrong_record_of_its_making_is_treated_as_no_report(
+    tiny_project: Path, monkeypatch: pytest.MonkeyPatch, part: str, wrong: Any
+) -> None:
+    calls = count_calls(tiny_project, monkeypatch)
+    first = prepare.run(workers=1)
+    saved = json.loads(prepare.split_report_path().read_text())
+    saved[part] = wrong
+    write_json(prepare.split_report_path(), saved)
+    assert prepare.run(workers=1) == first
+    assert len(calls) == 2
+
+
+@pytest.mark.parametrize(
+    "manifest",
+    [
+        "{}",
+        "[]",
+        "null",
+        '"text"',
+        '{"files": null}',
+        '{"files": []}',
+        '{"files": "text"}',
+    ],
+)
+def test_a_manifest_of_the_wrong_shape_stops_the_run_and_is_named(tiny_project: Path, manifest: str) -> None:
+    path = tiny_project / "manifest.json"
+    path.write_text(manifest)
+    with pytest.raises(ValueError, match="does not have the shape of a manifest") as stopped:
+        prepare.run(workers=1)
+    assert str(path) in str(stopped.value)
+
+
+@pytest.mark.parametrize("entry", ['"text"', "[]", "7", "{}", '{"sha256": null}', '{"sha256": 7}'])
+def test_a_manifest_entry_of_the_wrong_shape_stops_the_run_and_is_named(
+    tiny_project: Path, monkeypatch: pytest.MonkeyPatch, entry: str
+) -> None:
+    calls = count_calls(tiny_project, monkeypatch)
+    prepare.run(workers=1)
+    path = tiny_project / "manifest.json"
+    path.write_text('{"files": {"%s": %s}}' % (config.ITCH_FILENAME, entry))
+    # The same error whether a split is there to reuse, there is none, or a new one is asked for.
+    for force in (False, False, True):
+        with pytest.raises(ValueError, match='should hold the fingerprint of that file as "sha256"') as stopped:
+            prepare.run(force=force, workers=1)
+        assert str(path) in str(stopped.value) and config.ITCH_FILENAME in str(stopped.value)
+        prepare.split_report_path().unlink(missing_ok=True)
+    assert len(calls) == 1  # the day's file was not read for a split that could not be recorded
+
+
+def test_a_manifest_with_other_entries_only_has_no_record_of_the_days_file(tiny_project: Path) -> None:
+    write_json(tiny_project / "manifest.json", {"files": {"calendar/fed.html": {"bytes": 3}}})
+    assert prepare.source_record() is None
+    write_json(tiny_project / "manifest.json", {"files": {config.ITCH_FILENAME: SOURCE_RECORD}})
+    assert prepare.source_record() == SOURCE_RECORD
+
+
+def test_the_first_run_records_the_days_file_as_the_download_left_it(
+    tiny_project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # On a first run there is no manifest yet: the download writes it.
+    manifest = tiny_project / "manifest.json"
+    manifest.unlink()
+    calls: list[int] = []
+
+    def download_and_record() -> Path:
+        calls.append(1)
+        write_json(manifest, {"files": {config.ITCH_FILENAME: SOURCE_RECORD}})
+        return tiny_project / "raw" / "day.gz"
+
+    monkeypatch.setattr(prepare, "fetch_itch_file", download_and_record)
+    first = prepare.run(workers=1)
+    # The split report holds the fingerprint that the download recorded, not "nothing recorded".
+    saved = json.loads(prepare.split_report_path().read_text())
+    assert saved["made_with"]["source_sha256"] == SOURCE_RECORD["sha256"]
+    assert first["source"] == SOURCE_RECORD
+    # So the second run finds the split made from the recorded file and does not split again.
+    assert prepare.run(workers=1) == first
+    assert len(calls) == 1
+
+
 def test_another_copy_of_the_days_file_redoes_the_split(tiny_project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     calls = count_calls(tiny_project, monkeypatch)
     prepare.run(workers=1)
