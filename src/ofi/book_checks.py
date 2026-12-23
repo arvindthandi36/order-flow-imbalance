@@ -13,7 +13,10 @@ There are two sets of checks:
   It can use what only such a table has: the link from rows to ITCH messages,
   and a first row that starts from an empty book.
 * check_rows needs only the columns that every day has, so it runs unchanged
-  on LOBSTER's tables too. It is the like-for-like comparison of the two days.
+  on LOBSTER's tables too. The two days still differ in which events have a
+  row at all (see ofi.days), so the counts of rows are not like for like. One
+  count shows by how much: the order events that change no visible level,
+  which are the events deeper in the book than the table shows.
 
 Rows and states
 ---------------
@@ -328,6 +331,16 @@ def _side_after(
     return keys[:place] + [key] + keys[place:-1], sizes[:place] + [change] + sizes[place:-1], False
 
 
+def same_as_row_before(book: pd.DataFrame) -> np.ndarray:
+    """True for the rows whose book equals the row before it in every visible level. False for the first row."""
+    same = np.ones(len(book), dtype=bool)
+    same[:1] = False  # the first row has no row before it
+    for name in book.columns:
+        column = book[name].to_numpy()
+        same[1:] &= column[1:] == column[:-1]
+    return same
+
+
 def rows_not_explained(
     messages: pd.DataFrame, book: pd.DataFrame, starts_empty: bool, chunk_rows: int = 100_000
 ) -> np.ndarray:
@@ -487,4 +500,12 @@ def check_rows(
 
     # Each row's book is the previous row's book changed by exactly that row's event.
     checks["rows_not_explained_by_their_event"] = int((not_explained & inside).sum())
+
+    # New orders, cancellations, deletions and executions that leave every
+    # visible level as it was. An order event inside the visible levels always
+    # changes a size there, so these are events deeper in the book than the
+    # table shows. LOBSTER's files leave such events out. A book rebuilt here
+    # from every message has a row for each of them.
+    order_event = np.isin(messages["event"].to_numpy(), [NEW_ORDER, *sorted(REMOVALS)])
+    checks["order_events_that_change_no_visible_level"] = int((order_event & same_as_row_before(book) & inside).sum())
     return checks

@@ -18,6 +18,14 @@ numbers of 1/10,000 dollar. A level with no orders has price 9,999,999,999
 ofi.build copies, so the tables read here have the same layout as the ones
 built there, and they are saved in the same way (see ofi.days).
 
+The message file does not hold every event of the day. A file made for ten
+levels lists the events that change those ten levels, and the trades against
+hidden orders, and nothing else: an order placed or cancelled deeper in the
+book has no line. The tables built in ofi.build have a row for every event at
+any depth. So the number of rows, and the counts by event type, cannot be
+compared between the two days. (ofi.book_checks counts, for each day, the
+order events that change no visible level.)
+
 What this module does, in order:
 
 1. records what LOBSTER's sample pages say (which files are listed, and what

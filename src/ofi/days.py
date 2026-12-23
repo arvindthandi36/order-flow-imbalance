@@ -1,6 +1,7 @@
 """The two days studied, in one shape.
 
-Each stock on each day is described by two tables with one row per event:
+Each stock on each day is described by two tables with one row per recorded
+event (which events are recorded differs between the days, see below):
 
 * the message table says what happened (time, event type, order, size, price, side);
 * the order book table gives the best prices and sizes on each side straight
@@ -10,7 +11,20 @@ Row i of one table belongs with row i of the other. The tables of 27 March 2019
 are rebuilt here from Nasdaq's ITCH file (ofi.prepare). Those of 21 June 2012
 were rebuilt by LOBSTER and are read from its sample files (ofi.lobster). Both
 are saved in the same layout, so every later step reads either day with the
-same code and never needs to know where a table came from.
+same code.
+
+What the layout does not make alike
+-----------------------------------
+* Which events have a row. The 2019 tables have a row for every event, at any
+  depth of the book. LOBSTER's files list only the events that change the ten
+  levels they show, and the trades against hidden orders. Both days show every
+  change to the visible levels, but the number of rows, and the counts by
+  event type, cannot be compared between them.
+* Where the tables start. The 2019 tables start before the day's first order,
+  from an empty book. LOBSTER's start at 09:30:00 with orders already resting
+  (STARTS_EMPTY below).
+* Which side a hidden order was on (see `direction` below).
+* Whether a trade can take two rows (see `printable` below).
 
 Columns that both days have
 ---------------------------

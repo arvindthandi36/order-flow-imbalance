@@ -12,8 +12,8 @@ import pytest
 
 from ofi.book import EMPTY_ASK_PRICE as NA
 from ofi.book import EMPTY_BID_PRICE as NB
-from ofi.book_checks import check_rows, rows_not_explained
-from ofi.build import BookBuilder
+from ofi.book_checks import check_rows, rows_not_explained, same_as_row_before
+from ofi.build import BookBuilder, book_columns
 from test_build import HAND_WORKED
 
 TEN_O_CLOCK = 36_000 * 10**9
@@ -210,6 +210,7 @@ def test_the_checks_count_only_the_rows_inside_the_stretch() -> None:
         "rows_without_level_2": 7,
         "rows_with_best_quote_off_the_tick": 0,
         "rows_not_explained_by_their_event": 0,
+        "order_events_that_change_no_visible_level": 2,  # rows 4 and 9
     }
     whole_day = checks_between(messages, book, -36_000, 50_400, None)  # midnight to midnight
     assert whole_day["rows"] == 17
@@ -227,6 +228,23 @@ def test_rows_marked_by_the_row_by_row_check_are_counted_inside_the_stretch() ->
         flags[row] = True
     assert checks_between(messages, book, 2, 14, flags)["rows_not_explained_by_their_event"] == 2  # rows 5 and 6
     assert checks_between(messages, book, 0, 17, flags)["rows_not_explained_by_their_event"] == 4
+
+
+def test_order_events_out_of_sight_are_counted() -> None:
+    messages, book = tables(SOUND)
+    # The book is the same as in the row before in rows 4 and 9 (orders that join out of sight),
+    # 7 (a hidden trade), 15 (a halt) and 16 (an auction trade). The first row has no row before it.
+    assert np.flatnonzero(same_as_row_before(book)).tolist() == [4, 7, 9, 15, 16]
+    # Only the first two are order events. The hidden trade, the halt and the auction are not.
+    assert checks_between(messages, book, 0, 17, None)["order_events_that_change_no_visible_level"] == 2
+    assert checks_between(messages, book, 5, 17, None)["order_events_that_change_no_visible_level"] == 1  # row 9
+    assert checks_between(messages, book, 10, 17, None)["order_events_that_change_no_visible_level"] == 0
+    # A first row that repeats nothing: a table of one row, and a table of none.
+    assert same_as_row_before(book.iloc[:1]).tolist() == [False]
+    assert same_as_row_before(book.iloc[:0]).tolist() == []
+    # One number changed anywhere in the row is enough for it to count as changed.
+    book.loc[4, "bid_size_2"] = 1
+    assert np.flatnonzero(same_as_row_before(book)).tolist() == [7, 9, 15, 16]
 
 
 def test_crossed_locked_and_off_tick_rows_are_counted() -> None:

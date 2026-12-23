@@ -14,6 +14,12 @@ days share (ofi.book_checks.check_rows):
 * each row's book is the previous row's book changed by exactly that row's
   event, as far as the visible levels can tell.
 
+One more count is not a fault but a difference between the days: the order
+events that change no visible level, which are events deeper in the book than
+the table shows. The tables rebuilt here have a row for every event. LOBSTER's
+files leave those events out, so numbers of rows cannot be compared between
+the days.
+
 The counts are made twice: over the regular session [09:30, 16:00), and over
 the part of it that the analysis uses, [10:00, 15:30) (see ofi.session).
 
@@ -145,9 +151,13 @@ def main() -> None:
         print(f"{day}: {report['description']}")
         for name in summary["stretches"]:
             checks = report["all_stocks"][name]["checks"]
+            # An execution in the very first row of a table has no book before it to be compared with.
+            first_rows = checks["executions_with_no_row_before"]
             print(
-                f"  {name}: {checks['rows']:,} rows; executions at the best price "
-                f"{checks['executions_at_best']:,} of {checks['executions']:,}; "
+                f"  {name}: {checks['rows']:,} rows, of which {checks['order_events_that_change_no_visible_level']:,} "
+                f"are order events that change no visible level; executions at the best price "
+                f"{checks['executions_at_best']:,} of the {checks['executions'] - first_rows:,} that can be compared "
+                f"({first_rows:,} more are the first row of a table); "
                 f"rows not explained by their event {checks['rows_not_explained_by_their_event']:,}; "
                 f"crossed {checks['rows_crossed']:,}; locked {checks['rows_locked']:,}; "
                 f"best quote off the tick {checks['rows_with_best_quote_off_the_tick']:,}"

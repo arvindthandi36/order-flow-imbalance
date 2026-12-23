@@ -82,6 +82,7 @@ def test_both_days_are_checked_over_both_stretches(two_days: Path) -> None:
         "rows_without_level_2": 11,  # all but rows 8 to 12
         "rows_with_best_quote_off_the_tick": 0,
         "rows_not_explained_by_their_event": 0,
+        "order_events_that_change_no_visible_level": 2,  # rows 4 and 9: orders that join out of sight
     }
     # The analysis window [10:02:00, 10:06:00) holds rows 4 to 11.
     assert stock["analysis_window"]["events_by_type"] == {
