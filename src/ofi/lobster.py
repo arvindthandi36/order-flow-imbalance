@@ -75,6 +75,13 @@ MEMBER_NAME = re.compile(r"([A-Z]+)_(\d{4}-\d{2}-\d{2})_(\d+)_(\d+)_(message|ord
 # No table in the samples comes near this size. A zip file that claims to hold
 # something larger is refused before it is read.
 MAX_MEMBER_BYTES: int = 2 * 1024**3
+# The only characters a table may hold: digits, the comma between fields, the
+# minus sign (a sell order's direction, the price of an empty bid level) and
+# line ends. The message table also has the decimal point of its times.
+BOOK_CHARACTERS: bytes = b"0123456789,-\r\n"
+MESSAGE_CHARACTERS: bytes = BOOK_CHARACTERS + b"."
+# A time of day is less than this many seconds after midnight.
+SECONDS_IN_A_DAY: int = 24 * 60 * 60
 
 # The six columns of LOBSTER's message file, in its order. The tables saved
 # here have one more, `printable`, which read_sample adds.
@@ -251,27 +258,40 @@ def time_ns_from_text(times: pd.Series) -> np.ndarray:
     "34200.004241176" is 34,200 seconds and 4,241,176 nanoseconds, which is
     34,200,004,241,176 nanoseconds after midnight. The digits before and after
     the point are read as two whole numbers, so nothing is rounded on the way:
-    the text is never turned into a decimal fraction. A time with fewer than
-    nine decimals ("34200.5") is padded with zeros on the right.
+    the text is never turned into a number with a fractional part. A time with
+    fewer than nine decimals ("34200.5") is padded with zeros on the right.
 
     A few times in LOBSTER's files have more than nine decimals, for example
     "36754.716797047004". Nasdaq's clock counts whole nanoseconds, so the
     extra digits cannot be part of the time. They are the trace of how the
-    number was made: adding 36,754 seconds and 716,797,047 billionths of a
-    second as decimal fractions on a computer gives exactly that text, because
-    such a fraction holds only about 16 significant digits. At this time of
-    day the slip is about 0.01 nanosecond at most. Such a time is read as the
+    number was made: 36754 + 716797047 / 1e9, worked out in the binary
+    fractions a computer uses for numbers with a decimal point (64-bit
+    floating point), prints as exactly that text. Such a number holds about
+    16 significant digits, and most decimal fractions have no exact binary
+    form. Worked out in decimal, the same sum would be exact. At this time of
+    day neighbouring binary fractions are about 0.007 nanosecond apart, so
+    the slip is far less than a nanosecond. Such a time is read as the
     nearest whole nanosecond. A time further than TIME_TOLERANCE_NS from a
     whole nanosecond is something else, and is refused.
+
+    Only the digits 0 to 9 count as digits, and a time must be a time of day:
+    less than 86,400 seconds, so at most five digits before the point.
     """
-    parts = times.str.extract(r"^(\d+)(?:\.(\d+))?$")
+    # [0-9] and not \d, which would also accept the digits of other alphabets.
+    # \Z is the very end of the text: $ would also accept a line end after it.
+    parts = times.str.extract(r"^([0-9]{1,5})(?:\.([0-9]+))?\Z")
     unreadable = parts[0].isna()
     if unreadable.any():
         raise ValueError(
-            f"{int(unreadable.sum())} times are not written as seconds in decimal digits, "
+            f"{int(unreadable.sum())} times are not written as seconds after midnight in decimal digits, "
             f"for example {times[unreadable].iloc[0]!r}"
         )
     seconds = parts[0].astype("int64").to_numpy()
+    if (seconds >= SECONDS_IN_A_DAY).any():
+        raise ValueError(
+            f"the time {times[seconds >= SECONDS_IN_A_DAY].iloc[0]!r} is not a time of day: "
+            f"a day has {SECONDS_IN_A_DAY:,} seconds"
+        )
     decimals = parts[1].fillna("")
     # copy=True: pandas hands out read-only arrays, and a few entries are changed below.
     nanoseconds = decimals.str.slice(0, 9).str.ljust(9, "0").astype("int64").to_numpy(copy=True)
@@ -291,6 +311,21 @@ def count_long_times(times: pd.Series) -> int:
     return int((times.str.partition(".")[2].str.len() > 9).sum())
 
 
+def _plain_table(archive: zipfile.ZipFile, info: zipfile.ZipInfo, allowed: bytes) -> io.BytesIO:
+    """One table from an open zip file, once it is known to hold only the `allowed` characters.
+
+    A number written in any other way (300.0, 3e2, +300, with a space, in
+    another alphabet's digits) is refused here. What is read afterwards is
+    plain digits, which can be turned into whole numbers without rounding and
+    without guessing.
+    """
+    content = archive.read(info)
+    others = content.translate(None, delete=allowed)  # what is left once the allowed characters are taken out
+    if others:
+        raise ValueError(f"{info.filename} holds characters that no plain number has, such as {others[:20]!r}")
+    return io.BytesIO(content)
+
+
 def read_sample(path: Path, ticker: str) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, int]]:
     """Read one stock's message table and order book table out of its zip file.
 
@@ -301,12 +336,17 @@ def read_sample(path: Path, ticker: str) -> tuple[pd.DataFrame, pd.DataFrame, di
     levels = config.LOBSTER_LEVELS
     with zipfile.ZipFile(path) as archive:
         tables = _tables_inside(archive, ticker)
-        # No header row, and every field is kept as text for now. Read this
-        # way, nothing is guessed about a column and nothing is rounded.
-        with archive.open(tables["message"]) as source:
-            raw_messages = pd.read_csv(source, header=None, dtype=str)
-        with archive.open(tables["orderbook"]) as source:
-            raw_book = pd.read_csv(source, header=None, dtype="int64")
+        # Neither table has a header row. The message table is read with every
+        # field kept as text, and each column is turned into whole numbers
+        # further down (the times need care). The order book table is whole
+        # numbers throughout, and pandas reads them directly, which is exact
+        # for plain digits.
+        raw_messages = pd.read_csv(
+            _plain_table(archive, tables["message"], MESSAGE_CHARACTERS), header=None, dtype=str
+        )
+        raw_book = pd.read_csv(
+            _plain_table(archive, tables["orderbook"], BOOK_CHARACTERS), header=None, dtype="int64"
+        )
 
     if raw_messages.shape[1] != len(FILE_COLUMNS):
         raise ValueError(f"{ticker}: the message table has {raw_messages.shape[1]} columns, not {len(FILE_COLUMNS)}")

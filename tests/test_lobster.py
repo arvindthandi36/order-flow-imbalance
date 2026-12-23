@@ -158,23 +158,33 @@ def test_times_are_read_digit_by_digit() -> None:
     assert as_ns("34200.004241176") == [34_200_004_241_176]
     # Fewer than nine decimals: zeros are missing on the RIGHT. ".5" is half a second.
     assert as_ns("34200.5", "34200.05", "34200") == [34_200_500_000_000, 34_200_050_000_000, 34_200_000_000_000]
-    # The last nanosecond before 16:00:00, and a time before 10:00:00 written with one digit of seconds.
+    # The last nanosecond before 16:00:00, and seven seconds after midnight, where the seconds are one digit.
     assert as_ns("57599.999999999", "7.000000001") == [57_599_999_999_999, 7_000_000_001]
+    # The last nanosecond of the day.
+    assert as_ns("86399.999999999") == [86_399_999_999_999]
 
 
 def test_a_time_with_stray_digits_is_read_as_the_nearest_nanosecond() -> None:
-    # Two of the real times in LOBSTER's AMZN file. The text is what a computer
-    # prints after adding the seconds and the nanoseconds as decimal fractions:
-    assert repr(36754 + 716797047 * 1e-9) == "36754.716797047004"
-    assert repr(43002 + 632812672 * 1e-9) == "43002.632812672004"
-    assert as_ns("36754.716797047004", "43002.632812672004") == [36_754_716_797_047, 43_002_632_812_672]
+    # Real times from LOBSTER's files: two from AMZN's and one from INTC's. The text is what a
+    # computer prints for seconds + nanoseconds / 1e9 worked out in 64-bit floating point (binary fractions).
+    # The result can land just above the whole nanosecond (...047004) or just below it (...094996).
+    assert repr(36754 + 716797047 / 1e9) == "36754.716797047004"
+    assert repr(43002 + 632812672 / 1e9) == "43002.632812672004"
+    assert repr(48202 + 608842095 / 1e9) == "48202.608842094996"
+    assert as_ns("36754.716797047004", "43002.632812672004", "48202.608842094996") == [
+        36_754_716_797_047,
+        43_002_632_812_672,
+        48_202_608_842_095,
+    ]
     # Stray digits just BELOW a whole nanosecond round up: ...788.996 is ...789.
     assert as_ns("100.123456788996") == [100_123_456_789]
     # Rounding up can carry into the next second: 99.99999999999 is 100 s to within 0.01 ns.
     assert as_ns("99.99999999999") == [100_000_000_000]
     # 0.05 ns away is still accepted (the limit), on either side.
     assert as_ns("5.00000000005", "5.00000000095") == [5_000_000_000, 5_000_000_001]
-    assert count_long_times(pd.Series(["36754.716797047004", "34200.5", "34200", "100.123456788996"])) == 2
+    # "Long" means more than nine decimals: a time written to the nanosecond has exactly nine.
+    written = ["36754.716797047004", "34200.004241176", "34200.5", "34200", "100.123456788996", "5.0000000001"]
+    assert count_long_times(pd.Series(written)) == 3
 
 
 @pytest.mark.parametrize(
@@ -191,11 +201,25 @@ def test_a_time_with_stray_digits_is_read_as_the_nearest_nanosecond() -> None:
         ".5",
         "34200,5",
         " 34200.5",
+        "34200.5\n",  # a line end after the number
+        "+34200.5",
+        "34_200.5",
+        "\u0663\u0664\u0662\u0660\u0660.\u0665",  # 34200.5 in Arabic-Indic digits
+        "\uff13\uff14\uff12\uff10\uff10.\uff15",  # 34200.5 in full-width digits
         "",
+        # not a time of day: a day has 86,400 seconds
+        "86400",
+        "86400.000000001",
+        "99999.5",
+        "123456.5",
+        # 2**64 nanoseconds plus 34200.5 s: in 64-bit whole numbers this would wrap round to 09:30:00.5
+        "18446778274.209551616",
+        "9223372037",
+        "99999999999999999999",
     ],
 )
 def test_anything_that_is_not_a_time_in_whole_nanoseconds_is_refused(text: str) -> None:
-    with pytest.raises(ValueError, match="nanoseconds|decimal digits"):
+    with pytest.raises(ValueError, match="nanoseconds|decimal digits|time of day"):
         as_ns("34200.5", text)
 
 
@@ -306,7 +330,7 @@ def test_read_sample_counts_the_times_it_had_to_round(tiny_lobster: Path) -> Non
     ("message_lines", "book_lines", "complaint"),
     [
         # a seventh field on every message line
-        ([line + ",XYZ" for line in MESSAGE_LINES], BOOK_LINES, "message table has 7 columns, not 6"),
+        ([line + ",7" for line in MESSAGE_LINES], BOOK_LINES, "message table has 7 columns, not 6"),
         # an order book with one level too few for the settings
         (MESSAGE_LINES, ["100300,500,100000,100"] * 3, "order book table has 4 columns, not 8"),
         # one line fewer in one table than in the other
@@ -324,6 +348,54 @@ def test_read_sample_refuses_tables_of_the_wrong_shape(
     )
     with pytest.raises(ValueError, match=complaint):
         read_sample(path, "TEST")
+
+
+@pytest.mark.parametrize(
+    ("table", "plain", "odd"),
+    [
+        # In the order book: a size of 300 written in ways that are not plain digits.
+        ("book", "100200,300,", "100200,300.0,"),
+        ("book", "100200,300,", "100200,3e2,"),
+        ("book", "100200,300,", "100200, 300,"),
+        ("book", "100200,300,", "100200,+300,"),
+        # In the message table: the same, and digits that are not 0 to 9.
+        ("message", ",1,12,300,", ",1,12, 300,"),
+        ("message", ",1,12,300,", ",1,12,+300,"),
+        ("message", ",1,12,300,", ",1,12,3_00,"),
+        ("message", ",1,12,300,", ",1,12,3e2,"),
+        ("message", ",1,12,300,", ",1,12,\u0663\u0660\u0660,"),  # 300 in Arabic-Indic digits
+        # A header line, or quotation marks round a number.
+        ("message", "34200.5,1,11,", "time,type,id,size,price,direction\n34200.5,1,11,"),
+        ("message", ",1,12,300,", ',1,12,"300",'),
+    ],
+)
+def test_read_sample_refuses_numbers_that_are_not_written_plainly(
+    tiny_lobster: Path, table: str, plain: str, odd: str
+) -> None:
+    message_text, book_text = "\n".join(MESSAGE_LINES), "\n".join(BOOK_LINES)
+    assert plain in (book_text if table == "book" else message_text)
+    if table == "book":
+        book_text = book_text.replace(plain, odd)
+    else:
+        message_text = message_text.replace(plain, odd)
+    path = tiny_lobster / "sample.zip"
+    path.write_bytes(make_zip({MESSAGE_NAME: message_text.encode(), BOOK_NAME: book_text.encode()}))
+    with pytest.raises(ValueError, match="holds characters that no plain number has"):
+        read_sample(path, "TEST")
+
+
+def test_read_sample_keeps_every_digit_of_a_large_number(tiny_lobster: Path) -> None:
+    # 9,007,199,254,740,993 is 2**53 + 1: read as a floating-point number on the way, it would come out one too small.
+    big = 2**53 + 1
+    book_lines = [BOOK_LINES[0].replace("100300,500,", f"100300,{big},"), *BOOK_LINES[1:]]
+    message_lines = [MESSAGE_LINES[0].replace(",11,", f",{big},"), *MESSAGE_LINES[1:]]
+    path = tiny_lobster / "sample.zip"
+    path.write_bytes(
+        make_zip({MESSAGE_NAME: "\r\n".join(message_lines).encode(), BOOK_NAME: "\r\n".join(book_lines).encode()})
+    )
+    messages, book, _ = read_sample(path, "TEST")  # line ends of the Windows kind are read too
+    assert book["ask_size_1"].tolist() == [big, 300, 260]
+    assert messages["order_id"].tolist() == [big, 12, 12]
 
 
 # --- downloading and recording ----------------------------------------------
