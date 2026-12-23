@@ -53,6 +53,10 @@ def test_both_days_are_checked_over_both_stretches(two_days: Path) -> None:
     assert list(summary["days"]) == ["2019-03-27", "2012-06-21"]
 
     first = summary["days"]["2019-03-27"]
+    assert first["description"] == "order books rebuilt in this repository from Nasdaq's TotalView-ITCH file"
+    assert summary["days"]["2012-06-21"]["description"] == (
+        "order books rebuilt by LOBSTER, read from its free sample files"
+    )
     assert (first["book_known_to_start_empty"], first["levels"]) == (True, 2)
     stock = first["stocks"]["TEST"]
     assert (stock["rows_in_table"], stock["first_time"], stock["last_time"]) == (

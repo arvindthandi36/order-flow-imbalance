@@ -141,6 +141,63 @@ def test_an_impossible_message_is_marked_whatever_the_book_shows(row: int, colum
     assert marked(messages, book) == [row]
 
 
+def test_an_event_of_no_shares_is_marked_even_at_a_visible_level() -> None:
+    start = SOUND[:4]  # the asks are 10.02 x 250 and 10.03 x 300
+    unchanged = start[-1][1]
+    for message in ((NEW, 0, 100_200, SELL), (PARTIAL, 0, 100_200, SELL)):
+        assert marked(*tables([*start, (message, unchanged)])) == [4]
+
+
+def test_more_shares_cannot_leave_a_level_than_it_holds() -> None:
+    # After row 4 the asks are 10.02 x 250 and 10.03 x 300, with 10.05 x 400 out of sight.
+    # A deletion of 301 shares at 10.03 is impossible, even if the book shows the level gone.
+    gone = (100_200, 250, 100_000, 100, 100_500, 400, NB, 0)
+    assert marked(*tables([*SOUND[:5], ((DELETE, 301, 100_300, SELL), gone)])) == [5]
+    assert marked(*tables([*SOUND[:5], ((DELETE, 300, 100_300, SELL), gone)])) == []
+
+
+def test_shares_may_leave_a_price_that_is_out_of_sight() -> None:
+    # 10.05 x 400 is out of sight after row 4. Its deletion changes nothing that can be seen.
+    unchanged = SOUND[4][1]
+    assert marked(*tables([*SOUND[:5], ((DELETE, 400, 100_500, SELL), unchanged)])) == []
+
+
+def test_a_wrong_number_in_the_last_visible_level_is_noticed() -> None:
+    # The second ask level is the last one these tables show. One share too many is written there
+    # in a row whose event adds that level (row 3), lies out of sight (row 4), or changes the level
+    # in front of it (row 5). Each time that row is marked, and the next, which no longer follows.
+    for row, expected in ((3, [3, 4]), (4, [4, 5]), (5, [5, 6])):
+        messages, book = tables(SOUND)
+        book.loc[row, "ask_size_2"] = 301
+        assert marked(messages, book) == expected
+    # Shares that join the last visible level must show there: 300 + 50 is 350, not 351.
+    joined = (100_200, 250, 100_000, 100, 100_300, 350, NB, 0)
+    wrong = (100_200, 250, 100_000, 100, 100_300, 351, NB, 0)
+    assert marked(*tables([*SOUND[:4], ((NEW, 50, 100_300, SELL), joined)])) == []
+    assert marked(*tables([*SOUND[:4], ((NEW, 50, 100_300, SELL), wrong)])) == [4]
+
+
+def test_a_wrong_price_is_noticed_on_either_side() -> None:
+    # Row 8 is a new best bid at 10.01. Shown at 10.005, the row is marked, and so is the next.
+    messages, book = tables(SOUND)
+    book.loc[8, "bid_price_1"] = 100_050
+    assert marked(messages, book) == [8, 9]
+    # Row 9 is a buy order, so the asks must stay as they were: a best ask of 10.025 is marked.
+    messages, book = tables(SOUND)
+    book.loc[9, "ask_price_1"] = 100_250
+    assert marked(messages, book) == [9, 10]
+
+
+def test_levels_shown_in_the_wrong_order_are_noticed_even_with_equal_sizes() -> None:
+    messages, book = tables(
+        [
+            ((NEW, 100, 100_200, SELL), (100_200, 100, NB, 0, NA, 0, NB, 0)),
+            ((NEW, 100, 100_300, SELL), (100_300, 100, NB, 0, 100_200, 100, NB, 0)),  # the two asks are swapped
+        ]
+    )
+    assert marked(messages, book) == [1]
+
+
 def test_a_hidden_trade_a_halt_or_an_auction_must_leave_the_book_alone() -> None:
     # Row 7 is a hidden trade, row 15 a halt, row 16 an auction trade. Take one share off the
     # best ask in that row alone: the row is marked, and so is the row after it (if there is
@@ -335,10 +392,11 @@ def test_crossed_locked_and_off_tick_rows_are_counted() -> None:
             (hidden, (100_150, 100, 100_000, 100)),  # 3: the ask is at 10.015
             (hidden, (100_200, 100, 100_001, 100)),  # 4: the bid is at 10.0001
             (hidden, (100_200, 0, 100_000, -5)),  # 5: a level with no shares, and one with fewer than none
+            (hidden, (99_800, 100, 100_000, 100)),  # 6: crossed again
         ]
     )
-    checks = checks_between(messages, book, 0, 6, None)
-    assert (checks["rows_crossed"], checks["rows_locked"]) == (1, 1)
+    checks = checks_between(messages, book, 0, 7, None)
+    assert (checks["rows_crossed"], checks["rows_locked"]) == (2, 1)
     assert checks["rows_with_best_quote_off_the_tick"] == 2
     assert checks["rows_with_bad_sizes"] == 1
     assert checks["rows_without_level_1"] == 0
@@ -361,6 +419,26 @@ def test_levels_out_of_order_are_counted() -> None:
         ]
     )
     assert checks_between(messages, book, 0, 4, None)["rows_with_levels_out_of_order"] == 3
+    # Only the rows inside the stretch are counted: row 0 alone, then rows 1 and 2.
+    assert checks_between(messages, book, 0, 1, None)["rows_with_levels_out_of_order"] == 0
+    assert checks_between(messages, book, 1, 3, None)["rows_with_levels_out_of_order"] == 2
+
+
+def test_the_fifth_level_and_the_deepest_level_are_both_looked_at() -> None:
+    # Six levels a side: asks from 10.02 upwards and bids from 10.00 downwards, a cent apart.
+    def row(asks_shown: int, bids_shown: int) -> list[int]:
+        values: list[int] = []
+        for level in range(6):
+            values += [100_200 + 100 * level, 100] if level < asks_shown else [NA, 0]
+            values += [100_000 - 100 * level, 100] if level < bids_shown else [NB, 0]
+        return values
+
+    # A full book, then one without its sixth ask, then one without its fifth and sixth bids.
+    book = pd.DataFrame([row(6, 6), row(5, 6), row(6, 4)], columns=book_columns(6))
+    messages, _ = tables([((HIDDEN, 1, 100_100, 0), (100_200, 100, 100_000, 100))] * 3)
+    checks = checks_between(messages, book, 0, 3, None)
+    assert (checks["rows_without_level_5"], checks["rows_without_level_6"]) == (1, 2)
+    assert "rows_without_level_2" not in checks
 
 
 def test_an_execution_is_compared_with_the_best_price_just_before_it() -> None:
@@ -377,6 +455,18 @@ def test_an_execution_is_compared_with_the_best_price_just_before_it() -> None:
     )
     checks = checks_between(messages, book, 0, 4, None)
     assert (checks["executions"], checks["executions_at_best"], checks["executions_with_no_row_before"]) == (2, 1, 0)
+
+
+def test_an_execution_away_from_the_best_bid_is_not_counted_as_at_the_best() -> None:
+    messages, book = tables(
+        [
+            ((NEW, 100, 99_900, BUY), (100_200, 100, 100_000, 100, NA, 0, 99_900, 100)),
+            # 100 shares bid at 9.99 trade while 10.00 is bid: not at the best price.
+            ((EXECUTION, 100, 99_900, BUY), (100_200, 100, 100_000, 100, NA, 0, NB, 0)),
+        ]
+    )
+    checks = checks_between(messages, book, 0, 2, None)
+    assert (checks["executions"], checks["executions_at_best"]) == (1, 0)
 
 
 def test_an_execution_with_no_side_is_never_at_the_best_price() -> None:
@@ -463,6 +553,12 @@ def test_time_running_backwards_is_counted_wherever_it_happens() -> None:
     messages, book = tables(SOUND)
     messages.loc[15, "time_ns"] = TEN_O_CLOCK  # row 15 is stamped earlier than row 14
     assert checks_between(messages, book, 2, 5, None)["times_out_of_order_in_whole_table"] == 1
+
+
+def test_two_rows_with_the_same_time_are_in_order() -> None:
+    messages, book = tables(SOUND)
+    messages.loc[3, "time_ns"] = messages.loc[2, "time_ns"]
+    assert checks_between(messages, book, 0, 17, None)["times_out_of_order_in_whole_table"] == 0
 
 
 def test_the_checks_refuse_tables_of_different_lengths() -> None:

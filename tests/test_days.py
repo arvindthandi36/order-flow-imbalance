@@ -51,6 +51,9 @@ def test_each_day_has_its_own_folder(processed: Path) -> None:
 
 def test_every_day_is_described() -> None:
     assert set(DESCRIPTIONS) == set(config.DAYS)
+    # Each day by its own source, not the other's.
+    assert "Nasdaq" in DESCRIPTIONS["2019-03-27"] and "LOBSTER" not in DESCRIPTIONS["2019-03-27"]
+    assert "LOBSTER" in DESCRIPTIONS["2012-06-21"] and "Nasdaq" not in DESCRIPTIONS["2012-06-21"]
 
 
 def test_the_tables_built_here_begin_with_the_columns_every_day_has() -> None:
