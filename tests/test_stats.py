@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import math
 
 import numpy as np
@@ -174,7 +175,7 @@ def test_out_of_sample_r_squared_by_hand() -> None:
 
 def test_out_of_sample_r_squared_is_negative_for_a_line_worse_than_the_benchmark() -> None:
     fit = stats.ols(np.array([1, 2, 3, 4]), np.array([2, 2, 4, 4]))
-    # New points that fall as x rises: the line misses by 3.6 and 6.2, the benchmark by 2 and 4.
+    # New points that fall as x rises: the line misses by 3.6 and 6.2, the benchmark by 0 and 1.
     value = stats.out_of_sample_r_squared(fit, 3.0, np.array([7.0, 9.0]), np.array([3.0, 2.0]))
     assert value == pytest.approx(1 - (3.6**2 + 6.2**2) / (0**2 + 1**2))
     assert value < 0
@@ -214,3 +215,203 @@ def test_a_slope_that_is_not_positive_has_no_logarithm() -> None:
         stats.power_law(np.array([1.0, 2.0, 3.0]), np.array([0.5, -0.1, 0.2]))
     with pytest.raises(ValueError, match="must be positive"):
         stats.power_law(np.array([1.0, 0.0, 3.0]), np.array([0.5, 0.1, 0.2]))
+
+
+def test_the_slope_row_by_row() -> None:
+    x = np.array([[1.0, 2.0, 3.0, 4.0], [1.0, 1.0, 1.0, 1.0], [0.0, 1.0, 2.0, 3.0]])
+    y = np.array([[2.0, 2.0, 4.0, 4.0], [1.0, 2.0, 3.0, 4.0], [5.0, 3.0, 1.0, -1.0]])
+    result = stats.slope_of_columns(x, y)
+    assert result[0] == pytest.approx(0.8)  # the worked example: 4 / 5
+    assert math.isnan(result[1])  # x never changes
+    # x - 1.5 is -1.5, -0.5, 0.5, 1.5 and y - 2 is 3, 1, -1, -3: -(4.5 + 0.5 + 0.5 + 4.5) / 5 = -2.
+    assert result[2] == pytest.approx(-2.0)
+
+
+def test_the_bootstrap_gives_a_range_for_r_squared_and_one_for_the_slope_from_the_same_samples() -> None:
+    x, y = noisy_line(40, seed=5)
+    ranges = stats.block_bootstrap(x, y, block=6, draws=200, seed=99)
+    assert sorted(ranges) == ["r_squared", "slope"]
+    assert ranges["r_squared"] == stats.block_bootstrap_r_squared(x, y, block=6, draws=200, seed=99)
+    low, high = ranges["slope"]
+    assert low < stats.ols(x, y).slope < high
+
+
+def test_the_bootstrap_range_of_the_slope_is_rebuilt_exactly_from_its_seed_by_plain_loops() -> None:
+    x, y = noisy_line(40, seed=5)
+    block, draws, seed = 6, 200, 99
+    # The same draws, made one by one: 7 blocks of 6 give 42 points, of which the first 40 are kept.
+    generator = np.random.default_rng(seed)
+    starts = generator.integers(0, 40, size=(draws, 7))
+    slopes = []
+    for row in starts:
+        picked = [(start + step) % 40 for start in row for step in range(block)][:40]
+        slopes.append(np.polyfit(x[picked], y[picked], 1)[0])
+    expected = np.quantile(slopes, [0.025, 0.975])
+    assert stats.block_bootstrap(x, y, block, draws, seed)["slope"] == pytest.approx(tuple(expected), rel=1e-9)
+
+
+def test_the_bootstrap_of_an_exact_line_gives_its_slope_and_an_r_squared_of_one() -> None:
+    x = np.arange(50.0) ** 1.5
+    ranges = stats.block_bootstrap(x, 2 + 3 * x, block=5, draws=100, seed=0)
+    assert ranges["slope"] == pytest.approx((3.0, 3.0))
+    assert ranges["r_squared"] == pytest.approx((1.0, 1.0))
+
+
+def test_the_bootstrap_refuses_when_y_never_changes_so_that_no_sample_has_an_r_squared() -> None:
+    with pytest.raises(ValueError, match="fewer than 100 artificial samples had an R squared"):
+        stats.block_bootstrap(np.arange(40.0), np.full(40, 2.5), block=5, draws=200, seed=0)
+
+
+def test_the_bootstrap_refuses_when_fewer_than_a_hundred_samples_have_an_r_squared() -> None:
+    # y moves in one point only. A sample of 40 single points misses that point with chance
+    # (39 / 40)^40 = 0.36, and its y then never changes: about a third of the samples have no R squared.
+    x = np.arange(40.0)
+    y = np.zeros(40)
+    y[0] = 1.0
+    generator = np.random.default_rng(0)
+    without = sum(0 not in generator.integers(0, 40, size=40) for _ in range(100))
+    assert 0 < without < 100  # the first hundred samples: some have an R squared, and some have not
+    with pytest.raises(ValueError, match="fewer than 100 artificial samples had an R squared"):
+        stats.block_bootstrap(x, y, block=1, draws=100, seed=0)
+    # With 400 draws more than a hundred samples hold the point, and the ranges are given.
+    low, high = stats.block_bootstrap(x, y, block=1, draws=400, seed=0)["r_squared"]
+    assert 0 <= low <= high <= 1
+
+
+def chance_by_trying_every_ordering(x: list[float], y: list[float]) -> float:
+    """The share of the orderings of y whose rank correlation with x is at least as far from 0 as the one seen."""
+    seen = abs(scipy_stats.spearmanr(x, y).statistic)
+    others = [abs(scipy_stats.spearmanr(x, ordering).statistic) for ordering in itertools.permutations(y)]
+    return sum(other >= seen - 1e-9 for other in others) / len(others)
+
+
+def test_five_points_in_perfectly_reversed_order() -> None:
+    correlation, chance, method = stats.rank_correlation(np.array([1.0, 2.0, 3.0, 4.0, 5.0]),
+                                                         np.array([50.0, 40.0, 30.0, 20.0, 10.0]))
+    assert correlation == pytest.approx(-1.0)
+    # Of the 5! = 120 orderings, only the reversed one and the matching one reach a correlation of -1 or 1.
+    assert chance == pytest.approx(2 / 120, rel=1e-12)
+    assert method == "exact"
+
+
+def test_five_points_with_two_neighbours_swapped() -> None:
+    # Ranks of x: 1, 2, 3, 4, 5. Ranks of y: 5, 4, 3, 1, 2. Differences -4, -2, 0, 3, 3.
+    # Their squares: 16 + 4 + 0 + 9 + 9 = 38.
+    # Rank correlation = 1 - 6 * 38 / (5 * (25 - 1)) = 1 - 228 / 120 = -0.9.
+    # As far from 0: the two perfect orderings and the four with one pair of neighbours swapped, on either
+    # side of 0, which is 2 * (1 + 4) = 10 of 120.
+    x, y = [1.0, 2.0, 3.0, 4.0, 5.0], [5.0, 4.0, 3.0, 1.0, 2.0]
+    correlation, chance, method = stats.rank_correlation(np.array(x), np.array(y))
+    assert correlation == pytest.approx(-0.9)
+    assert chance == pytest.approx(10 / 120, rel=1e-12)
+    assert method == "exact"
+    assert chance_by_trying_every_ordering(x, y) == pytest.approx(10 / 120, rel=1e-12)
+
+
+@pytest.mark.parametrize(
+    ("x", "y"),
+    [
+        ([1.0, 2.0, 3.0, 4.0], [2.0, 1.0, 4.0, 3.0]),
+        ([1.0, 2.0, 3.0, 4.0, 5.0, 6.0], [3.0, 1.0, 6.0, 2.0, 5.0, 4.0]),
+        ([1.0, 2.0, 2.0, 4.0, 5.0, 6.0], [3.0, 1.0, 1.0, 2.0, 7.0, 7.0]),  # equal values in both columns
+        ([5.0, 5.0, 5.0, 1.0, 2.0], [1.0, 2.0, 3.0, 4.0, 5.0]),  # equal values in one column
+    ],
+)
+def test_the_exact_chance_agrees_with_trying_every_ordering_one_by_one(x: list[float], y: list[float]) -> None:
+    correlation, chance, method = stats.rank_correlation(np.array(x), np.array(y))
+    assert correlation == pytest.approx(scipy_stats.spearmanr(x, y).statistic, rel=1e-12)
+    assert chance == pytest.approx(chance_by_trying_every_ordering(x, y), rel=1e-12)
+    assert method == "exact"
+
+
+def test_two_points_always_rank_perfectly_so_the_chance_is_one() -> None:
+    # Both orderings of two points give a correlation of 1 or -1: 2 of 2.
+    correlation, chance, method = stats.rank_correlation(np.array([1.0, 2.0]), np.array([5.0, 3.0]))
+    assert (correlation, chance, method) == (pytest.approx(-1.0), 1.0, "exact")
+
+
+def test_many_points_get_the_large_sample_chance_of_scipy() -> None:
+    generator = np.random.default_rng(10)
+    most = stats.MOST_POINTS_FOR_EXACT_CHANCE
+    x = generator.normal(0, 1, most + 1)
+    y = x + generator.normal(0, 1, most + 1)
+    correlation, chance, method = stats.rank_correlation(x, y)
+    reference = scipy_stats.spearmanr(x, y)
+    assert correlation == pytest.approx(reference.statistic, rel=1e-12)
+    assert chance == reference.pvalue
+    assert method == "approximate"
+    # One point fewer is still few enough for every ordering to be tried.
+    assert stats.rank_correlation(x[:most], y[:most])[2] == "exact"
+
+
+@pytest.mark.parametrize(("x", "y"), [([3.0, 3.0, 3.0, 3.0], [1.0, 2.0, 3.0, 4.0]),
+                                      ([1.0, 2.0, 3.0, 4.0], [7.0, 7.0, 7.0, 7.0])])
+def test_a_column_that_never_changes_has_no_rank_correlation(x: list[float], y: list[float]) -> None:
+    correlation, chance, method = stats.rank_correlation(np.array(x), np.array(y))
+    assert math.isnan(correlation) and math.isnan(chance)
+    assert method.startswith("undefined")
+
+
+def test_an_exponent_shared_by_groups_with_their_own_constants_is_recovered() -> None:
+    # Two stocks that both follow slope = c / depth^1.5, one with c = 1 and one with c = 100.
+    depth = np.array([100.0, 200.0, 400.0, 1_000.0, 3_000.0, 9_000.0])
+    constant = np.array([1.0, 1.0, 1.0, 100.0, 100.0, 100.0])
+    slope = constant / depth**1.5
+    law = stats.power_law_within_groups(depth, slope, ["one"] * 3 + ["hundred"] * 3)
+    assert law.lam == pytest.approx(1.5)
+    assert law.lam_interval == pytest.approx((1.5, 1.5), abs=1e-9)
+    assert law.r_squared == pytest.approx(1.0)
+    assert (law.n, law.groups) == (6, 2)
+    # One line through all six points mixes the two constants up with the exponent: the deeper stock
+    # has the larger constant, so the slopes fall far less with depth than inside either stock.
+    assert abs(stats.power_law(depth, slope).lam - 1.5) > 0.1
+
+
+def test_the_exponent_within_groups_agrees_with_statsmodels_given_a_dummy_for_each_group() -> None:
+    generator = np.random.default_rng(11)
+    group = ["a"] * 5 + ["b"] * 4 + ["c"] * 6
+    depth = np.exp(generator.uniform(4, 9, 15))
+    constant = np.array([{"a": 0.3, "b": 5.0, "c": 40.0}[name] for name in group])
+    slope = constant / depth**0.8 * np.exp(generator.normal(0, 0.2, 15))
+    law = stats.power_law_within_groups(depth, slope, group)
+    # log(slope) on log(depth) and one column of ones and zeros for each group: the columns stand for log(c_g).
+    dummies = np.column_stack([[float(name == each) for name in group] for each in ("a", "b", "c")])
+    reference = sm.OLS(np.log(slope), np.column_stack([np.log(depth), dummies])).fit()
+    low, high = reference.conf_int(0.05)[0]
+    assert law.lam == pytest.approx(-reference.params[0], rel=1e-9)
+    assert law.lam_interval == pytest.approx((-high, -low), rel=1e-9)
+    # R squared is that of the logarithms once each group's own averages are taken off.
+    labels = np.array(group)
+    log_depth, log_slope = np.log(depth), np.log(slope)
+    for each in ("a", "b", "c"):
+        log_depth[labels == each] -= log_depth[labels == each].mean()
+        log_slope[labels == each] -= log_slope[labels == each].mean()
+    assert law.r_squared == pytest.approx(np.corrcoef(log_depth, log_slope)[0, 1] ** 2, rel=1e-9)
+    assert (law.n, law.groups) == (15, 3)
+
+
+def test_a_depth_that_is_the_same_three_times_in_every_group_is_refused() -> None:
+    # Three equal numbers whose mean, in floating point, need not equal them exactly.
+    depth = [0.1 * 3, 0.1 * 3, 0.1 * 3, 0.7, 0.7, 0.7]
+    with pytest.raises(ValueError, match="never changes inside a group"):
+        stats.power_law_within_groups(depth, [1.0, 2.0, 3.0, 2.0, 3.0, 5.0], ["a"] * 3 + ["b"] * 3)
+
+
+@pytest.mark.parametrize(
+    ("depth", "slope", "group", "message"),
+    [
+        ([100.0, 0.0, 300.0, 400.0], [0.4, 0.3, 0.2, 0.1], ["a", "a", "b", "b"], "must be positive"),
+        ([100.0, 200.0, 300.0, 400.0], [0.4, -0.3, 0.2, 0.1], ["a", "a", "b", "b"], "must be positive"),
+        ([100.0, 200.0, 300.0, 400.0], [0.4, 0.0, 0.2, 0.1], ["a", "a", "b", "b"], "must be positive"),
+        ([100.0, 200.0, 300.0, 400.0], [0.4, 0.3, 0.2, 0.1], ["a", "a", "b"], "every point needs a group"),
+        # Three points in two groups: 3 - 2 - 1 = 0 degrees of freedom.
+        ([100.0, 200.0, 300.0], [0.4, 0.3, 0.2], ["a", "a", "b"], "too few points for the number of groups"),
+        ([100.0, 100.0, 500.0, 500.0, 900.0, 900.0], [0.4, 0.3, 0.2, 0.1, 0.2, 0.3], ["a", "a", "b", "b", "c", "c"],
+         "never changes inside a group"),
+    ],
+)
+def test_points_in_groups_that_cannot_be_fitted_are_refused(
+    depth: list[float], slope: list[float], group: list[str], message: str
+) -> None:
+    with pytest.raises(ValueError, match=message):
+        stats.power_law_within_groups(np.array(depth), np.array(slope), group)

@@ -27,8 +27,8 @@ How sure the slope is
 The textbook standard error assumes that the misses of different windows are
 unrelated and equally large. Here neither holds: busy stretches have larger
 misses, and neighbouring windows resemble each other. The standard errors
-used are therefore those of Newey and West (1987), called HAC, which stay
-valid when misses differ in size and are related up to L windows apart:
+used are therefore those of Newey and West (1987), called HAC, which allow
+misses to differ in size and to be related up to L windows apart:
 
     cov(a, b) = (X'X)^-1  S  (X'X)^-1
     S = sum over j = -L..L of w_j * sum over k of u_k u_(k-j) x_k x_(k-j)'
@@ -38,6 +38,13 @@ where x_k is the pair (1, x_k), u_k the miss of window k, and the weights w_j
 fade from 1 to 0 so that the result can never be negative. L follows the usual
 rule of thumb, the whole part of 4 * (n / 100)^(2/9). The 95% interval is the
 estimate plus or minus 1.96 standard errors.
+
+The rule of thumb is not a guarantee. Where misses stay related further apart
+than L windows the standard error comes out too small, so ofi.regressions also
+reports it with more lags. And "plus or minus 1.96" assumes the estimate is
+spread evenly around the truth, which fails when a few windows carry most of
+the spread of x; the bootstrap below gives a second interval for the slope
+that makes no such assumption.
 
 How sure R squared is
 ---------------------
@@ -65,6 +72,7 @@ worse than that.
 from __future__ import annotations
 
 import dataclasses
+import itertools
 import math
 
 import numpy as np
@@ -155,14 +163,34 @@ def r_squared_of_columns(x: np.ndarray, y: np.ndarray) -> np.ndarray:
     return result
 
 
-def block_bootstrap_r_squared(
+def slope_of_columns(x: np.ndarray, y: np.ndarray) -> np.ndarray:
+    """Slope of the least-squares line for each row of two tables of equal shape. NaN where x never changes."""
+    x_off = x - x.mean(axis=1, keepdims=True)
+    y_off = y - y.mean(axis=1, keepdims=True)
+    spread = (x_off**2).sum(axis=1)
+    result: np.ndarray = np.where(spread > 0, (x_off * y_off).sum(axis=1) / np.where(spread > 0, spread, 1), np.nan)
+    return result
+
+
+def middle_95(values: list[np.ndarray], what: str) -> tuple[float, float]:
+    """The range holding the middle 95% of the known numbers among `values`."""
+    known = np.concatenate(values)
+    known = known[np.isfinite(known)]
+    if len(known) < 100:
+        raise ValueError(f"fewer than 100 artificial samples had {what}")
+    low, high = np.quantile(known, [0.025, 0.975])
+    return float(low), float(high)
+
+
+def block_bootstrap(
     x: np.ndarray, y: np.ndarray, block: int, draws: int, seed: int
-) -> tuple[float, float]:
-    """The range holding the middle 95% of R squared over `draws` artificial samples.
+) -> dict[str, tuple[float, float]]:
+    """The ranges holding the middle 95% of R squared and of the slope over `draws` artificial samples.
 
     Each sample is made of blocks of `block` neighbouring points, each block
     starting at a point drawn at random and running on past the end to the
-    start if it has to (the "circular" block bootstrap).
+    start if it has to (the "circular" block bootstrap). Both ranges come
+    from the same samples.
     """
     x, y = require_pairs(x, y, least=3)
     n = len(x)
@@ -174,18 +202,59 @@ def block_bootstrap_r_squared(
     blocks_needed = math.ceil(n / block)
     within = np.arange(block)
     values: list[np.ndarray] = []
+    slopes: list[np.ndarray] = []
     batch = max(1, min(draws, BATCH_NUMBERS // n))  # the samples are made a batch at a time
     for first in range(0, draws, batch):
         count = min(batch, draws - first)
         starts = generator.integers(0, n, size=(count, blocks_needed))
         rows = ((starts[:, :, None] + within[None, None, :]) % n).reshape(count, -1)[:, :n]
         values.append(r_squared_of_columns(x[rows], y[rows]))
-    known = np.concatenate(values)
-    known = known[np.isfinite(known)]
-    if len(known) < 100:
-        raise ValueError("fewer than 100 artificial samples had an R squared")
-    low, high = np.quantile(known, [0.025, 0.975])
-    return float(low), float(high)
+        slopes.append(slope_of_columns(x[rows], y[rows]))
+    return {"r_squared": middle_95(values, "an R squared"), "slope": middle_95(slopes, "a slope")}
+
+
+def block_bootstrap_r_squared(
+    x: np.ndarray, y: np.ndarray, block: int, draws: int, seed: int
+) -> tuple[float, float]:
+    """The range holding the middle 95% of R squared over `draws` artificial samples (see block_bootstrap)."""
+    return block_bootstrap(x, y, block, draws, seed)["r_squared"]
+
+
+# With this many points or fewer, every ordering is tried to find the chance of a rank correlation.
+MOST_POINTS_FOR_EXACT_CHANCE: int = 8
+
+
+def ranks(values: np.ndarray) -> np.ndarray:
+    """The rank of each value, 1 for the smallest; equal values share the average of their ranks."""
+    result: np.ndarray = scipy_stats.rankdata(values)
+    return result
+
+
+def rank_correlation(x: np.ndarray, y: np.ndarray) -> tuple[float, float, str]:
+    """Spearman's rank correlation of x and y, the chance of one at least as far from 0, and how it was found.
+
+    The rank correlation is the ordinary correlation of the ranks. If x and y
+    were unrelated, every ordering of y's ranks against x's would be equally
+    likely. With few points all orderings are tried, and the chance is the
+    share of them whose correlation is at least as far from zero as the one
+    seen ("exact"): with five points and a perfect ranking that is 2 of 120.
+    The usual formula is a large-sample approximation and is badly wrong for
+    so few points, so it is used only above MOST_POINTS_FOR_EXACT_CHANCE
+    ("approximate").
+    """
+    x, y = require_pairs(x, y, least=2)
+    x_ranks, y_ranks = ranks(x), ranks(y)
+    if np.ptp(x_ranks) == 0 or np.ptp(y_ranks) == 0:
+        return math.nan, math.nan, "undefined: one of the two never changes"
+    seen = float(np.corrcoef(x_ranks, y_ranks)[0, 1])
+    if len(x) > MOST_POINTS_FOR_EXACT_CHANCE:
+        return seen, float(scipy_stats.spearmanr(x, y).pvalue), "approximate"
+    orderings = np.array(list(itertools.permutations(y_ranks)))
+    x_off = x_ranks - x_ranks.mean()
+    y_off = orderings - y_ranks.mean()
+    correlations = (y_off @ x_off) / math.sqrt(float(x_off @ x_off) * float(y_off[0] @ y_off[0]))
+    as_far = np.abs(correlations) >= abs(seen) - 1e-12
+    return seen, float(as_far.mean()), "exact"
 
 
 def out_of_sample_r_squared(fit: Fit, benchmark: float, x: np.ndarray, y: np.ndarray) -> float:
@@ -209,6 +278,64 @@ class PowerLaw:
     c_interval: tuple[float, float]
     r_squared: float
     n: int
+
+
+@dataclasses.dataclass(frozen=True)
+class WithinLaw:
+    """The exponent of slope = c / depth^lam when every group has its own c."""
+
+    lam: float
+    lam_interval: tuple[float, float]
+    r_squared: float  # of the logarithms, after each group's own averages are taken off
+    n: int
+    groups: int
+
+
+def power_law_within_groups(depth: np.ndarray, slope: np.ndarray, group: list[str]) -> WithinLaw:
+    """Fit one exponent lam to points in groups, letting every group have its own constant c.
+
+    log(slope) = log(c_g) - lam * log(depth) for a point of group g. Taking
+    each group's average off both logarithms removes c_g, and lam is then the
+    slope of one line through all the points. It answers: when the SAME
+    stock's book is deeper, is its slope smaller? Differences between stocks
+    play no part. The interval uses Student's t with n - groups - 1 degrees
+    of freedom, one lost for each group's average and one for lam.
+    """
+    depth, slope = require_pairs(depth, slope, least=3)
+    if (depth <= 0).any() or (slope <= 0).any():
+        raise ValueError("depths and slopes must be positive to take logarithms")
+    if len(group) != len(depth):
+        raise ValueError("every point needs a group")
+    names = sorted(set(group))
+    freedom = len(depth) - len(names) - 1
+    if freedom < 1:
+        raise ValueError("too few points for the number of groups")
+    labels = np.array(group)
+    # Judged on the numbers as given: after the group means are taken off, rounding can leave a constant
+    # column a hair away from zero.
+    if all(np.ptp(depth[labels == name]) == 0 for name in names) or all(
+        np.ptp(slope[labels == name]) == 0 for name in names
+    ):
+        raise ValueError("depth or slope never changes inside a group")
+    log_depth, log_slope = np.log(depth), np.log(slope)
+    for name in names:
+        inside = labels == name
+        log_depth[inside] -= log_depth[inside].mean()
+        log_slope[inside] -= log_slope[inside].mean()
+    spread = float(log_depth @ log_depth)
+    total = float(log_slope @ log_slope)
+    line = float(log_depth @ log_slope) / spread
+    misses = log_slope - line * log_depth
+    squared = float(misses @ misses)
+    error = math.sqrt(squared / freedom / spread)
+    width = float(scipy_stats.t.ppf(0.975, freedom))
+    return WithinLaw(
+        lam=-line,
+        lam_interval=(-line - width * error, -line + width * error),
+        r_squared=1 - squared / total,
+        n=len(depth),
+        groups=len(names),
+    )
 
 
 def power_law(depth: np.ndarray, slope: np.ndarray) -> PowerLaw:
