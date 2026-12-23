@@ -136,6 +136,15 @@ def test_listed_samples_reads_each_file_name_once() -> None:
     assert listed_samples(upside_down) == listed_samples(PAGE)
 
 
+def test_listed_samples_takes_only_the_digits_0_to_9_for_digits() -> None:
+    plain = '<a href="sample/LOBSTER_SampleFile_AAPL_2012-06-21_10.zip">level 10</a>'
+    assert [sample["levels"] for sample in listed_samples(plain)] == [10]
+    # The same name with its level, or its year, in the digits of other alphabets is not a sample file's name.
+    assert listed_samples(plain.replace("_10.zip", "_\u0661\u0660.zip")) == []  # Arabic-Indic digits
+    assert listed_samples(plain.replace("_10.zip", "_\uff11\uff10.zip")) == []  # full-width digits
+    assert listed_samples(plain.replace("2012-", "\u0662\u0660\u0661\u0662-")) == []
+
+
 def test_the_deepest_level_that_every_stock_has() -> None:
     samples = listed_samples(PAGE)
     # AAPL has 1, 10 and 50 on the day; MSFT has 5 and 10 (its 50 is for another day).
@@ -226,6 +235,38 @@ def test_a_time_with_stray_digits_is_read_as_the_nearest_nanosecond() -> None:
 def test_anything_that_is_not_a_time_in_whole_nanoseconds_is_refused(text: str) -> None:
     with pytest.raises(ValueError, match="nanoseconds|decimal digits|time of day"):
         as_ns("34200.5", text)
+
+
+def test_a_time_that_rounds_up_to_the_end_of_the_day_is_refused() -> None:
+    # Both are within 0.05 ns of 86,400 s, which is midnight of the next day and not a time of day.
+    for text in ("86399.9999999999999", "86399.99999999996"):
+        with pytest.raises(ValueError, match=f"the time '{text}' is not a time of day"):
+            as_ns("34200.5", text)
+    # Rounding DOWN to the last nanosecond of the day is still a time of day.
+    assert as_ns("86399.99999999900001") == [86_399_999_999_999]
+
+
+def test_the_limit_of_a_twentieth_of_a_nanosecond_is_exact_for_long_numbers() -> None:
+    # Exactly 0.05 ns above a whole nanosecond, written with 25 stray digits: at the limit, so accepted.
+    assert as_ns("34200.000000000" + "05" + "0" * 23) == [34_200_000_000_000]
+    # Exactly 0.05 ns below the next one.
+    assert as_ns("34200.000000000" + "95" + "0" * 23) == [34_200_000_000_001]
+    # One part in 10**24 of a nanosecond beyond the limit, on either side: refused.
+    for beyond in ("34200.000000000" + "05" + "0" * 21 + "1", "34200.000000000" + "94" + "9" * 22):
+        with pytest.raises(ValueError, match=f"the time '{beyond}' is not a whole number of nanoseconds"):
+            as_ns("34200.5", beyond)
+
+
+def test_a_time_written_absurdly_long_is_refused_by_its_text() -> None:
+    # Forty characters is the most that is read: here "5." and 38 zeros.
+    assert as_ns("5." + "0" * 38) == [5_000_000_000]
+    with pytest.raises(ValueError, match=r"begins '5\.0{38}' is written with 41 characters.*nanoseconds"):
+        as_ns("34200.5", "5." + "0" * 39)
+    # A whole nanosecond followed by hundreds of zeros, and thousands of digits with no point at all.
+    with pytest.raises(ValueError, match=r"begins '34200\.0{34}' is written with 415 characters"):
+        as_ns("34200.5", "34200.000000000" + "0" * 400)
+    with pytest.raises(ValueError, match=r"begins '3{40}' is written with 5,000 characters"):
+        as_ns("34200.5", "3" * 5000)
 
 
 # --- is this the zip file expected? -----------------------------------------
@@ -319,6 +360,43 @@ def test_a_damaged_zip_file_is_refused(tiny_lobster: Path) -> None:
         ),
         # the two tables are for different hours
         ({MESSAGE_NAME: b"", "TEST_2012-06-21_34200000_37800000_orderbook_2.csv": b""}, "cover different times"),
+        # A number in a table's name that is not written plainly: such a file is not taken for a table.
+        # The start in Arabic-Indic digits, the levels in full-width digits, and zeros in front of each number.
+        (
+            {"TEST_2012-06-21_\u0663\u0664_57600000_message_2.csv": b"", BOOK_NAME: b""},
+            "should hold a message table and an order book table",
+        ),
+        (
+            {"TEST_2012-06-21_34200000_57600000_message_\uff12.csv": b"", BOOK_NAME: b""},
+            "should hold a message table and an order book table",
+        ),
+        (
+            {"TEST_2012-06-21_034200000_57600000_message_2.csv": b"", BOOK_NAME: b""},
+            "should hold a message table and an order book table",
+        ),
+        (
+            {"TEST_2012-06-21_34200000_057600000_message_2.csv": b"", BOOK_NAME: b""},
+            "should hold a message table and an order book table",
+        ),
+        (
+            {"TEST_2012-06-21_34200000_57600000_message_002.csv": b"", BOOK_NAME: b""},
+            "should hold a message table and an order book table",
+        ),
+        # the time the tables say they cover ends before it starts, or as it starts
+        (
+            {
+                "TEST_2012-06-21_57600000_34200000_message_2.csv": b"",
+                "TEST_2012-06-21_57600000_34200000_orderbook_2.csv": b"",
+            },
+            "from 57,600,000 ms to 34,200,000 ms after midnight: the end is not after the start",
+        ),
+        (
+            {
+                "TEST_2012-06-21_34200000_34200000_message_2.csv": b"",
+                "TEST_2012-06-21_34200000_34200000_orderbook_2.csv": b"",
+            },
+            "the end is not after the start",
+        ),
     ],
 )
 def test_a_zip_file_with_the_wrong_tables_is_refused(
@@ -326,6 +404,13 @@ def test_a_zip_file_with_the_wrong_tables_is_refused(
 ) -> None:
     with pytest.raises(RuntimeError, match=complaint):
         describe_sample(make_zip(members), "TEST")
+
+
+def test_a_table_may_start_at_midnight(tiny_lobster: Path) -> None:
+    # A start of 0 ms is a plain number. Only zeros in front of other digits are refused.
+    members = {"TEST_2012-06-21_0_57600000_message_2.csv": b"", "TEST_2012-06-21_0_57600000_orderbook_2.csv": b""}
+    described = describe_sample(make_zip(members), "TEST")
+    assert (described["covers_from_ms"], described["covers_to_ms"]) == (0, 57_600_000)
 
 
 def test_a_table_that_claims_to_be_enormous_is_refused(tiny_lobster: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -355,6 +440,25 @@ def test_an_oversized_file_of_any_kind_is_refused_before_anything_is_unpacked(
     )
     with pytest.raises(RuntimeError, match="ReadMe.txt claims to be 500 bytes: refused"):
         describe_sample(padded, "TEST")
+
+
+def test_the_size_that_counts_is_the_size_once_unpacked(tiny_lobster: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # 5,000 times the same letter packs down to a few bytes. What is refused is what it would unpack to.
+    members = {
+        BOOK_NAME: "\n".join(BOOK_LINES).encode() + b"\n",
+        MESSAGE_NAME: "\n".join(MESSAGE_LINES).encode() + b"\n",
+        "LOBSTER_SampleFiles_ReadMe.txt": b"x" * 5000,
+    }
+    packed = make_zip(members, compression=zipfile.ZIP_DEFLATED)
+    with zipfile.ZipFile(io.BytesIO(packed)) as archive:
+        read_me = archive.getinfo("LOBSTER_SampleFiles_ReadMe.txt")
+        assert read_me.compress_type == zipfile.ZIP_DEFLATED
+        assert (read_me.file_size, read_me.compress_size < 200) == (5000, True)
+    monkeypatch.setattr(lobster, "MAX_MEMBER_BYTES", 200)
+    with pytest.raises(RuntimeError, match="ReadMe.txt claims to be 5,000 bytes: refused"):
+        describe_sample(packed, "TEST")
+    monkeypatch.setattr(lobster, "MAX_MEMBER_BYTES", 5000)
+    assert len(describe_sample(packed, "TEST")["members"]) == 3
 
 
 def test_a_zip_file_cut_short_is_reported_as_one(tiny_lobster: Path) -> None:
@@ -422,6 +526,105 @@ def test_read_sample_refuses_tables_of_the_wrong_shape(
     )
     with pytest.raises(ValueError, match=complaint):
         read_sample(path, "TEST")
+
+
+BIG = 2**63  # one more than the largest whole number that fits in 64 bits
+
+
+@pytest.mark.parametrize(
+    ("message_text", "book_text", "complaint"),
+    [
+        # a table with nothing in it, or with line ends only
+        ("", "\n".join(BOOK_LINES), f"TEST: {MESSAGE_NAME} is empty"),
+        ("\n".join(MESSAGE_LINES), "\n\r\n", f"TEST: {BOOK_NAME} is empty"),
+        # the last field of a message line is empty, then missing; then the first field of a line is empty
+        (
+            "\n".join(MESSAGE_LINES).replace("100000,1\n", "100000,\n"),
+            "\n".join(BOOK_LINES),
+            f"TEST: line 1 of {MESSAGE_NAME} has a missing or empty field: '34200.5,1,11,100,100000,'",
+        ),
+        (
+            "\n".join([MESSAGE_LINES[0], "34201,1,12,300,100200", MESSAGE_LINES[2]]),
+            "\n".join(BOOK_LINES),
+            f"TEST: line 2 of {MESSAGE_NAME} has a missing or empty field: '34201,1,12,300,100200'",
+        ),
+        (
+            "\n".join([MESSAGE_LINES[0], MESSAGE_LINES[1], ",4,12,40,100200,-1"]),
+            "\n".join(BOOK_LINES),
+            f"TEST: line 3 of {MESSAGE_NAME} has a missing or empty field: ',4,12,40,100200,-1'",
+        ),
+        # the same in the order book
+        (
+            "\n".join(MESSAGE_LINES),
+            "\n".join(BOOK_LINES).replace("100200,300,", "100200,,"),
+            f"TEST: line 2 of {BOOK_NAME} has a missing or empty field: '100200,,100000,100,100300,500,99900,200'",
+        ),
+        (
+            "\n".join(MESSAGE_LINES),
+            "\n".join([*BOOK_LINES[:2], "100200,260,100000,100,100300,500,99900"]),
+            f"TEST: line 3 of {BOOK_NAME} has a missing or empty field: '100200,260,100000,100,100300,500,99900'",
+        ),
+        # one line with a field more than the first line has
+        (
+            "\n".join([MESSAGE_LINES[0], MESSAGE_LINES[1] + ",7", MESSAGE_LINES[2]]),
+            "\n".join(BOOK_LINES),
+            f"TEST: line 2 of {MESSAGE_NAME} has 7 fields and the first line has 6",
+        ),
+        # a number that does not fit in 64 bits: an order ID, a size in the book, and a number of 5,000 digits
+        (
+            "\n".join(MESSAGE_LINES).replace(",12,300,", f",{BIG},300,"),
+            "\n".join(BOOK_LINES),
+            f"TEST: line 2 of {MESSAGE_NAME} holds a number that does not fit in the table.*: '{BIG}'",
+        ),
+        (
+            "\n".join(MESSAGE_LINES),
+            "\n".join(BOOK_LINES).replace("100200,260,", f"100200,{2 * BIG},"),
+            f"TEST: line 3 of {BOOK_NAME} holds a number that does not fit in the table.*: '{2 * BIG}'",
+        ),
+        (
+            "\n".join(MESSAGE_LINES),
+            "\n".join(BOOK_LINES).replace(",99900,200\n", f",{-BIG - 1},200\n"),
+            f"TEST: line 1 of {BOOK_NAME} holds a number that does not fit in the table.*: '{-BIG - 1}'",
+        ),
+        (
+            "\n".join(MESSAGE_LINES).replace(",11,", "," + "9" * 5000 + ","),
+            "\n".join(BOOK_LINES),
+            f"TEST: line 1 of {MESSAGE_NAME} holds a number that does not fit in the table.*: '9{{40}}'",
+        ),
+        # a field that is not a number at all, in each table
+        (
+            "\n".join(MESSAGE_LINES).replace(",11,100,", ",11,-,"),
+            "\n".join(BOOK_LINES),
+            f"TEST: the size column of {MESSAGE_NAME} cannot be read as whole numbers",
+        ),
+        (
+            "\n".join(MESSAGE_LINES),
+            "\n".join(BOOK_LINES).replace("100300,500,100000", "100300,-,100000"),
+            f"TEST: {BOOK_NAME} cannot be read as a table",
+        ),
+    ],
+)
+def test_a_table_that_cannot_be_read_is_reported_with_the_stock_and_the_file(
+    tiny_lobster: Path, message_text: str, book_text: str, complaint: str
+) -> None:
+    path = tiny_lobster / "sample.zip"
+    path.write_bytes(make_zip({MESSAGE_NAME: message_text.encode(), BOOK_NAME: book_text.encode()}))
+    with pytest.raises(ValueError, match=complaint) as caught:
+        read_sample(path, "TEST")
+    assert type(caught.value) is ValueError  # and not one of the kinds pandas raises
+
+
+def test_the_largest_and_smallest_numbers_that_fit_are_read(tiny_lobster: Path) -> None:
+    largest, smallest = 2**63 - 1, -(2**63)
+    message_lines = [MESSAGE_LINES[0].replace(",11,", f",{largest},"), *MESSAGE_LINES[1:]]
+    book_lines = [BOOK_LINES[0].replace(",99900,200", f",{smallest},200"), *BOOK_LINES[1:]]
+    path = tiny_lobster / "sample.zip"
+    path.write_bytes(
+        make_zip({MESSAGE_NAME: "\n".join(message_lines).encode(), BOOK_NAME: "\n".join(book_lines).encode()})
+    )
+    messages, book, _ = read_sample(path, "TEST")
+    assert messages["order_id"].tolist() == [largest, 12, 12]
+    assert book["bid_price_2"].tolist() == [smallest, 99_900, 99_900]
 
 
 @pytest.mark.parametrize(
@@ -714,6 +917,27 @@ def test_run_reads_each_stock_from_its_own_file(tiny_lobster: Path, monkeypatch:
     assert messages["size"].tolist() == [700, 700]
     assert book["bid_size_1"].tolist() == [700, 0]
     assert load_tables("2012-06-21", "TEST")[0]["size"].tolist() == [100, 300, 40]
+
+
+def test_the_deepest_level_is_the_one_listed_for_every_stock_and_not_for_the_first(
+    tiny_lobster: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(config, "TICKERS", ("TEST", "OTHR"))
+    # TEST, the first stock of the settings, is also listed at 5 levels. OTHR is not, so 2 is the deepest for both.
+    listed = [("TEST", 1), ("TEST", 2), ("TEST", 5), ("OTHR", 1), ("OTHR", 2)]
+    serve_pages(
+        monkeypatch,
+        "".join(
+            f'<a href="sample/LOBSTER_SampleFile_{ticker}_2012-06-21_{levels}.zip">a file</a>\n'
+            for ticker, levels in listed
+        ),
+    )
+    files = {sample_url("TEST"): make_zip(), sample_url("OTHR"): make_zip(OTHER_MEMBERS)}
+    monkeypatch.setattr(lobster, "get", lambda url: (files[url], SERVER_DATE))
+
+    summary = lobster.run()
+    assert summary["deepest_level_listed_for_all_five"] == 2
+    assert list(summary["stocks"]) == ["TEST", "OTHR"]
 
 
 def test_run_stops_if_the_page_does_not_list_the_file(tiny_lobster: Path, monkeypatch: pytest.MonkeyPatch) -> None:

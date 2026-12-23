@@ -67,11 +67,18 @@ from ofi.files import write_json
 
 # A sample file's name gives the stock, the day and the number of levels, as in
 # LOBSTER_SampleFile_AAPL_2012-06-21_10.zip.
-SAMPLE_NAME = re.compile(r"LOBSTER_SampleFile_([A-Z]+)_(\d{4}-\d{2}-\d{2})_(\d+)\.zip")
+# [0-9] and not \d, which would also accept the digits of other alphabets.
+SAMPLE_NAME = re.compile(r"LOBSTER_SampleFile_([A-Z]+)_([0-9]{4}-[0-9]{2}-[0-9]{2})_([0-9]+)\.zip")
 # The tables inside are named <TICKER>_<day>_<start>_<end>_message_<levels>.csv
 # and ..._orderbook_<levels>.csv, where start and end are the times the file
-# covers, in milliseconds after midnight.
-MEMBER_NAME = re.compile(r"([A-Z]+)_(\d{4}-\d{2}-\d{2})_(\d+)_(\d+)_(message|orderbook)_(\d+)\.csv")
+# covers, in milliseconds after midnight. Each of the three numbers is written
+# plainly: in the digits 0 to 9, with no zero in front (0 itself is allowed).
+# A name that writes them any other way is not the name of a table.
+_PLAIN_NUMBER = "(0|[1-9][0-9]*)"
+MEMBER_NAME = re.compile(
+    r"([A-Z]+)_([0-9]{4}-[0-9]{2}-[0-9]{2})_"
+    + rf"{_PLAIN_NUMBER}_{_PLAIN_NUMBER}_(message|orderbook)_{_PLAIN_NUMBER}\.csv"
+)
 # No file in the samples comes near this size. A zip file that claims to hold
 # anything larger is refused before any of it is unpacked.
 MAX_MEMBER_BYTES: int = 2 * 1024**3
@@ -82,6 +89,9 @@ BOOK_CHARACTERS: bytes = b"0123456789,-\r\n"
 MESSAGE_CHARACTERS: bytes = BOOK_CHARACTERS + b"."
 # A time of day is less than this many seconds after midnight.
 SECONDS_IN_A_DAY: int = 24 * 60 * 60
+# The whole numbers that fit in 64 bits, which is what every column of the saved tables holds.
+SMALLEST_WHOLE_NUMBER: int = -(2**63)
+LARGEST_WHOLE_NUMBER: int = 2**63 - 1
 
 # The six columns of LOBSTER's message file, in its order. The tables saved
 # here have one more, `printable`, which read_sample adds.
@@ -197,6 +207,11 @@ def _tables_inside(archive: zipfile.ZipFile, ticker: str) -> dict[str, Any]:
             )
         if kind in found:
             raise RuntimeError(f"the zip file for {ticker} holds more than one {kind} table")
+        if int(end_ms) <= int(start_ms):
+            raise RuntimeError(
+                f"{info.filename} says it covers from {int(start_ms):,} ms to {int(end_ms):,} ms after midnight: "
+                "the end is not after the start"
+            )
         found[kind] = info
         spans.add((int(start_ms), int(end_ms)))
     if set(found) != {"message", "orderbook"}:
@@ -266,8 +281,13 @@ def fetch_sample(ticker: str) -> Path:
 
 
 # How far from a whole nanosecond a written time may be and still be read as
-# that nanosecond, as a fraction of a nanosecond (see time_ns_from_text).
-TIME_TOLERANCE_NS: float = 0.05
+# that nanosecond: one part in this many of a nanosecond, so 0.05 nanosecond
+# (see time_ns_from_text). It is kept as a whole number so that the comparison
+# is made in whole numbers, which is exact however many digits a time has.
+TIME_TOLERANCE_PARTS: int = 20
+# No time in the samples is written with anywhere near this many characters.
+# A longer text is refused before any of its digits are read.
+MAX_TIME_CHARACTERS: int = 40
 
 
 def time_ns_from_text(times: pd.Series) -> np.ndarray:
@@ -289,12 +309,22 @@ def time_ns_from_text(times: pd.Series) -> np.ndarray:
     form. Worked out in decimal, the same sum would be exact. At this time of
     day neighbouring binary fractions are about 0.007 nanosecond apart, so
     the slip is far less than a nanosecond. Such a time is read as the
-    nearest whole nanosecond. A time further than TIME_TOLERANCE_NS from a
-    whole nanosecond is something else, and is refused.
+    nearest whole nanosecond. A time further than 0.05 nanosecond (one part
+    in TIME_TOLERANCE_PARTS) from a whole nanosecond is something else, and is
+    refused. So is a text of more than MAX_TIME_CHARACTERS characters.
 
     Only the digits 0 to 9 count as digits, and a time must be a time of day:
-    less than 86,400 seconds, so at most five digits before the point.
+    less than 86,400 seconds, so at most five digits before the point. That
+    holds for the time returned too: a time that rounds up to 86,400 seconds
+    is refused.
     """
+    too_long = (times.str.len() > MAX_TIME_CHARACTERS).fillna(False).astype(bool)
+    if too_long.any():
+        longest = times[too_long].iloc[0]
+        raise ValueError(
+            f"the time that begins {longest[:MAX_TIME_CHARACTERS]!r} is written with {len(longest):,} characters: "
+            f"a time of day in whole nanoseconds is never written with more than {MAX_TIME_CHARACTERS}"
+        )
     # [0-9] and not \d, which would also accept the digits of other alphabets.
     # \Z is the very end of the text: $ would also accept a line end after it.
     parts = times.str.extract(r"^([0-9]{1,5})(?:\.([0-9]+))?\Z")
@@ -317,10 +347,18 @@ def time_ns_from_text(times: pd.Series) -> np.ndarray:
         beyond = decimals.iloc[position][9:]  # the digits after the ninth decimal
         # `beyond` over `scale` is a fraction of one nanosecond, kept as two whole numbers.
         part, scale = int(beyond), 10 ** len(beyond)
-        if min(part, scale - part) > TIME_TOLERANCE_NS * scale:
+        # Both sides are whole numbers, so the limit is the same for any count of digits.
+        if min(part, scale - part) * TIME_TOLERANCE_PARTS > scale:
             raise ValueError(f"the time {times.iloc[position]!r} is not a whole number of nanoseconds")
         nanoseconds[position] += 2 * part >= scale  # round to the nearest nanosecond
     result: np.ndarray = seconds * config.NS_PER_SECOND + nanoseconds
+    # Rounding up can carry into the next second, and from the last second of the day into the next day.
+    next_day = result >= SECONDS_IN_A_DAY * config.NS_PER_SECOND
+    if next_day.any():
+        raise ValueError(
+            f"the time {times[next_day].iloc[0]!r} is not a time of day: to the nearest nanosecond it is "
+            f"{SECONDS_IN_A_DAY:,} seconds, and a day ends before that"
+        )
     return result
 
 
@@ -329,19 +367,76 @@ def count_long_times(times: pd.Series) -> int:
     return int((times.str.partition(".")[2].str.len() > 9).sum())
 
 
-def _plain_table(archive: zipfile.ZipFile, info: zipfile.ZipInfo, allowed: bytes) -> io.BytesIO:
+def _plain_table(archive: zipfile.ZipFile, info: zipfile.ZipInfo, allowed: bytes, ticker: str) -> bytes:
     """One table from an open zip file, once it is known to hold only the `allowed` characters.
 
     A number written in any other way (300.0, 3e2, +300, with a space, in
     another alphabet's digits) is refused here. What is read afterwards is
     plain digits, which can be turned into whole numbers without rounding and
-    without guessing.
+    without guessing. A table with no line in it is refused as well.
     """
     content = archive.read(info)
     others = content.translate(None, delete=allowed)  # what is left once the allowed characters are taken out
     if others:
         raise ValueError(f"{info.filename} holds characters that no plain number has, such as {others[:20]!r}")
-    return io.BytesIO(content)
+    if not content.strip(b"\r\n"):
+        raise ValueError(f"{ticker}: {info.filename} is empty: it has no line of numbers")
+    return content
+
+
+def _fault_in(content: bytes, member: str, whole_from: int) -> str | None:
+    """Say what is wrong with the first faulty line of a table, or None if this finds nothing wrong.
+
+    Three faults are looked for: a line with a missing or empty field, a line
+    with more fields than the first line, and a number that does not fit in
+    64 bits. Fields before number `whole_from` are not held to that size (the
+    message table's first field is a time, which time_ns_from_text checks).
+    This goes through the table a line at a time, which is slow. It is only
+    used once a table has failed to read, to tell the owner where.
+    """
+    width = 0
+    for number, line in enumerate(content.splitlines(), start=1):
+        if not line:
+            continue  # pandas passes over blank lines too
+        fields = line.split(b",")
+        width = width or len(fields)
+        shown = line[:200].decode("ascii", errors="replace")
+        if len(fields) < width or b"" in fields:
+            return f"line {number} of {member} has a missing or empty field: {shown!r}"
+        if len(fields) > width:
+            return f"line {number} of {member} has {len(fields)} fields and the first line has {width}: {shown!r}"
+        for field in fields[whole_from:]:
+            digits = field.removeprefix(b"-").lstrip(b"0")
+            if not digits.isdigit():
+                continue  # "0", or not a whole number at all, which is reported by what failed to read it
+            # 2**63 has 19 digits: anything longer is too large, and is not turned into a number at all.
+            if len(digits) > 19 or not SMALLEST_WHOLE_NUMBER <= int(field) <= LARGEST_WHOLE_NUMBER:
+                return (
+                    f"line {number} of {member} holds a number that does not fit in the table, "
+                    f"which keeps whole numbers of 64 bits: {field[:40].decode('ascii', errors='replace')!r}"
+                )
+    return None
+
+
+def _read_table(content: bytes, member: str, ticker: str, as_text: bool) -> pd.DataFrame:
+    """Read one table, with no header row, as text fields or as 64-bit whole numbers.
+
+    A table that cannot be read, or that has a gap in it, is reported as a
+    ValueError that names the stock and the file inside the zip file.
+    """
+    try:
+        if as_text:
+            table = pd.read_csv(io.BytesIO(content), header=None, dtype=str)
+        else:
+            table = pd.read_csv(io.BytesIO(content), header=None, dtype="int64")
+    except (ValueError, OverflowError) as error:
+        fault = _fault_in(content, member, 1 if as_text else 0)
+        raise ValueError(f"{ticker}: {fault or f'{member} cannot be read as a table ({error})'}") from error
+    # Read as text, a missing or empty field comes back as a gap. Read as whole numbers, it fails above.
+    if table.isna().any().any():
+        fault = _fault_in(content, member, 1 if as_text else 0)
+        raise ValueError(f"{ticker}: {fault or f'{member} has a missing or empty field'}")
+    return table
 
 
 def read_sample(path: Path, ticker: str) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, int]]:
@@ -354,17 +449,16 @@ def read_sample(path: Path, ticker: str) -> tuple[pd.DataFrame, pd.DataFrame, di
     levels = config.LOBSTER_LEVELS
     with zipfile.ZipFile(path) as archive:
         tables = _tables_inside(archive, ticker)
-        # Neither table has a header row. The message table is read with every
-        # field kept as text, and each column is turned into whole numbers
-        # further down (the times need care). The order book table is whole
-        # numbers throughout, and pandas reads them directly, which is exact
-        # for plain digits.
-        raw_messages = pd.read_csv(
-            _plain_table(archive, tables["message"], MESSAGE_CHARACTERS), header=None, dtype=str
-        )
-        raw_book = pd.read_csv(
-            _plain_table(archive, tables["orderbook"], BOOK_CHARACTERS), header=None, dtype="int64"
-        )
+        message_member, book_member = tables["message"].filename, tables["orderbook"].filename
+        message_content = _plain_table(archive, tables["message"], MESSAGE_CHARACTERS, ticker)
+        book_content = _plain_table(archive, tables["orderbook"], BOOK_CHARACTERS, ticker)
+    # Neither table has a header row. The message table is read with every
+    # field kept as text, and each column is turned into whole numbers
+    # further down (the times need care). The order book table is whole
+    # numbers throughout, and pandas reads them directly, which is exact
+    # for plain digits.
+    raw_messages = _read_table(message_content, message_member, ticker, as_text=True)
+    raw_book = _read_table(book_content, book_member, ticker, as_text=False)
 
     if raw_messages.shape[1] != len(FILE_COLUMNS):
         raise ValueError(f"{ticker}: the message table has {raw_messages.shape[1]} columns, not {len(FILE_COLUMNS)}")
@@ -375,7 +469,12 @@ def read_sample(path: Path, ticker: str) -> tuple[pd.DataFrame, pd.DataFrame, di
 
     columns: dict[str, np.ndarray] = {"time_ns": time_ns_from_text(raw_messages[0])}
     for position, name in enumerate(FILE_COLUMNS[1:], start=1):
-        columns[name] = raw_messages[position].astype("int64").to_numpy()
+        try:
+            columns[name] = raw_messages[position].astype("int64").to_numpy()
+        except (ValueError, OverflowError) as error:
+            fault = _fault_in(message_content, message_member, 1)
+            unread = f"the {name} column of {message_member} cannot be read as whole numbers ({error})"
+            raise ValueError(f"{ticker}: {fault or unread}") from error
     # LOBSTER's files do not mark an execution as "already reported by the row
     # beside it", as Nasdaq's feed does, so every row counts (see ofi.days).
     columns["printable"] = np.ones(len(raw_messages), dtype=np.int64)
