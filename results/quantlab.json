@@ -1,6 +1,7 @@
 {
   "quantlab": {
     "commit": "65dd2f9654acb9a8ea7b252d2cb38b2902e90a99",
+    "files_as_committed": true,
     "simulator_version": "1.0.0",
     "settings": "the defaults of quantlab.market.config.SimulationConfig",
     "default_settings": {
@@ -39,6 +40,7 @@
       "noise_arrival": 4
     },
     "orders_submitted": 7,
+    "limit_orders_submitted": 4,
     "orders_per_second": 1.4,
     "trades": 2,
     "states_with_bid_and_ask": 0,
