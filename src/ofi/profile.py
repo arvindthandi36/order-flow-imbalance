@@ -65,7 +65,7 @@ MINUTE_NS: int = 60 * NS
 # The figure shows each measure in steps of this many minutes: single minutes are too jumpy to read.
 FIGURE_STEP_MINUTES: int = 10
 
-# The measures compared between periods, with how each is read off the per-minute table.
+# The measures compared between periods. period_summary works each one out.
 MEASURES: tuple[str, ...] = (
     "spread_ticks",
     "depth_shares",

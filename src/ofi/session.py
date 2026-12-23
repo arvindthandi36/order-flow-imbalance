@@ -23,15 +23,17 @@ on [10:00:00, 15:30:00). The reasons:
   spread is more than one tick. In the last half hour more shares trade and
   more shares wait at the best prices. The same order flow can therefore move
   the price by a different amount at the ends of the day. ofi.profile measures
-  each of these minute by minute on both days (results/session_profile.json,
-  figures/session_profile.png).
+  each of these on both days: minute by minute in results/session_profile.csv,
+  the two half hours against the hours kept in results/session_profile.json,
+  and as a picture in figures/session_profile.png.
 * LOBSTER's files begin at 09:30:00, so the book before their first row is
   not known.
 
 The study this project tests fits its regression separately in each half hour
 of the session. Leaving out exactly the first and the last half hour keeps
 that grid: 11 of its 13 half hours remain. The cut was fixed before any
-regression was run. Later steps also report results for the whole session.
+regression was run. The regressions will also be reported for the whole
+session, so that the effect of the cut can be seen.
 
 Half-open intervals
 -------------------

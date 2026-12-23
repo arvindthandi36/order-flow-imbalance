@@ -32,7 +32,8 @@ time_ns    nanoseconds after midnight (Eastern time)
 event      1 new order, 2 partial cancellation, 3 deletion, 4 execution of a
            displayed order, 5 execution of a hidden order, 6 auction trade,
            7 trading halt or resumption
-order_id   the order's reference number
+order_id   the order's reference number, or 0 where the event names no
+           displayed order (events 5, 6 and 7)
 size       shares
 price      in 1/10,000 dollar
 direction  +1 for a buy order, -1 for a sell order: the side of the order

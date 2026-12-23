@@ -23,9 +23,12 @@ Rows and states
 The tables have one row per event, and a Replace message makes two events (a
 deletion, then a new order) that share one message_index. The row between the
 two shows a book that never existed at Nasdaq, where the swap is one step.
-Checks on how a row is built use every row. Checks that ask what the market
-looked like use only the last row of each ITCH message. Those rows are called
-"states" below.
+The last row of each ITCH message is called a "state" below. The name of a
+count says which it counts: rows_... is over every row, states_... over states
+only. check_tables has both kinds. check_rows cannot tell a state from any
+other row, because LOBSTER's tables do not say which rows belong to one
+message, so all its counts are of rows: on the day rebuilt here they include
+the row in the middle of each Replace.
 
 Regular hours
 -------------

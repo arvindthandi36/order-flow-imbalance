@@ -26,7 +26,7 @@ from types import ModuleType
 
 from ofi import day_checks, day_choice, lobster, prepare, profile
 
-# Each step is a module with a run() function that takes no arguments.
+# Each step is a module whose run() function can be called with no arguments.
 STEPS: tuple[tuple[ModuleType, str], ...] = (
     (day_choice, "screen Nasdaq's sample days"),
     (prepare, "rebuild and check the order books of the main day"),

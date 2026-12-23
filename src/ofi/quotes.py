@@ -16,9 +16,10 @@ Quotes sit on whole cents, so bid + ask is a whole number of cents and the mid
 price in ticks is either whole or ends in .5. Halves are exact in a computer's
 binary fractions, so mid prices in ticks carry no rounding error.
 
-Each function takes an order book table and returns one number per row. Where
-a side of the book is empty there is no quote, and the result is NaN ("not a
-number"), which later steps treat as "not known".
+Each function takes an order book table and returns one value per row.
+mid_ticks, spread_ticks and depth_at_best return a number. Where a side of the
+book is empty there is no quote, and the number is NaN ("not a number"), which
+later steps treat as "not known". two_sided and off_tick return True or False.
 """
 
 from __future__ import annotations
