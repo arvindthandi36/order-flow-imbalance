@@ -130,9 +130,12 @@ def test_a_hidden_trade_a_halt_or_an_auction_must_leave_the_book_alone() -> None
         assert marked(messages, book) == expected
 
 
-def test_a_level_that_comes_into_sight_is_accepted_whatever_it_is() -> None:
-    # Suppose a buy order for 10 shares at 9.98 had been waiting out of sight all along.
-    # It would come into sight in row 13, when the bid at 10.00 goes, and move up in row 14.
+def test_a_level_from_out_of_sight_is_accepted_in_the_last_place() -> None:
+    # In row 13 the bid at 10.00 goes, on a side whose two places were both taken. Here the
+    # last place then shows 10 shares bid at 9.98, a level that no row of this table ever
+    # added. The check accepts it: it looks one row back and has no memory of what went out
+    # of sight earlier. (LOBSTER's tables need this: an order that joined beyond the last
+    # level they show has no row.) In row 14 the level moves up.
     rows = list(SOUND)
     rows[13] = (rows[13][0], (100_400, 80, 99_900, 60, 100_500, 400, 99_800, 10))
     for row in (14, 15, 16):
@@ -140,11 +143,60 @@ def test_a_level_that_comes_into_sight_is_accepted_whatever_it_is() -> None:
     assert marked(*tables(rows)) == []
 
 
+# After row 4 the asks are 10.02 x 250 and 10.03 x 300, both places taken, and 10.05 x 400 is
+# out of sight. Row 5 here deletes all 300 shares at 10.03, the last level shown.
+LAST_ASK_GOES = [*SOUND[:5], ((DELETE, 300, 100_300, SELL), (100_200, 250, 100_000, 100, 100_500, 400, NB, 0))]
+
+
+@pytest.mark.parametrize(
+    ("last_ask", "accepted"),
+    [
+        ((100_500, 400), True),  # the level that was out of sight
+        ((NA, 0), True),  # nothing: the check cannot know that a level was waiting
+        ((100_600, 7), True),  # another level further out, for the same reason
+        ((100_300, 300), False),  # the book was not updated: the emptied level is still shown
+        ((100_300, 100), False),  # the emptied level again, with another size
+        ((100_250, 50), False),  # a price nearer than the emptied level: it would have been in sight before
+        ((100_500, 0), False),  # a level with no shares
+        ((100_500, -5), False),
+        ((NA, 50), False),  # shares at no price
+    ],
+)
+def test_what_the_last_place_may_show_once_a_level_has_emptied(last_ask: tuple[int, int], accepted: bool) -> None:
+    rows = list(LAST_ASK_GOES)
+    rows[5] = (rows[5][0], (100_200, 250, 100_000, 100, *last_ask, NB, 0))
+    assert marked(*tables(rows)) == ([] if accepted else [5])
+
+
+@pytest.mark.parametrize(
+    ("last_bid", "accepted"),
+    [
+        # After row 9 the bids are 10.01 x 70 and 10.00 x 100, with 9.99 x 60 out of sight.
+        # Row 10 deletes the 70 shares at 10.01, so 10.00 moves up and the last place is open.
+        ((99_900, 60), True),  # the level that was out of sight
+        ((NB, 0), True),
+        ((100_050, 5), False),  # a better price than 10.00: it would have been in sight before
+        ((100_000, 100), False),  # 10.00 again
+        ((99_900, 0), False),  # a level with no shares
+        ((NB, 5), False),  # shares at no price
+        ((0, 10), False),  # a bid at no price
+        ((-5, 10), False),  # a bid below nothing
+    ],
+)
+def test_the_same_holds_on_the_bid_side(last_bid: tuple[int, int], accepted: bool) -> None:
+    rows = list(SOUND[:11])
+    rows[10] = (rows[10][0], (100_300, 300, 100_000, 100, 100_500, 400, *last_bid))
+    assert marked(*tables(rows)) == ([] if accepted else [10])
+
+
 def test_nothing_can_come_into_sight_on_a_side_that_was_not_full() -> None:
     # Before row 14 the bid side shows one level and an empty place: nothing is waiting out of sight.
-    # So once the bid at 9.99 goes, the side must be empty.
+    # So once the bid at 9.99 goes, the side must be empty: a level may show in neither place.
     messages, book = tables(SOUND)
     book.loc[14:, ["bid_price_1", "bid_size_1"]] = [99_800, 10]
+    assert marked(messages, book) == [14]
+    messages, book = tables(SOUND)
+    book.loc[14:, ["bid_price_2", "bid_size_2"]] = [99_800, 10]
     assert marked(messages, book) == [14]
 
 

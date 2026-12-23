@@ -307,8 +307,10 @@ def _side_after(
     negative for shares that leave.
 
     Returns the side as it should look afterwards, and whether its last place
-    then shows a level that was out of sight before (and so cannot be
-    predicted). Returns None if the change cannot have happened to this book.
+    cannot be predicted: when a level empties on a side whose places were all
+    taken, a level that was out of sight may move into the last place, and the
+    table does not say whether there was one. Returns None if the change
+    cannot have happened to this book.
     """
     if key in keys:  # the price is one of the visible levels
         place = keys.index(key)
@@ -317,8 +319,10 @@ def _side_after(
             return None  # more shares leave than were there
         if left > 0:
             return keys, sizes[:place] + [left] + sizes[place + 1 :], False
-        # The level empties. The levels behind it move up one place, and if
-        # every place was taken, a level from out of sight appears in the last.
+        # The level empties and the levels behind it move up one place. If
+        # every place was taken, a level from out of sight may now show in the
+        # last place. If one was free, nothing was out of sight and the last
+        # place is empty.
         was_full = keys[-1] != _NO_LEVEL
         return keys[:place] + keys[place + 1 :] + [_NO_LEVEL], sizes[:place] + sizes[place + 1 :] + [0], was_full
     if key > keys[-1]:
@@ -355,9 +359,17 @@ def rows_not_explained(
     * the other side of the book never changes.
 
     A table shows only the best few levels, so the check allows for what is
-    out of sight: an event beyond the last visible level changes nothing that
-    can be seen, and when a visible level empties, whatever appears in the
-    last place is accepted.
+    out of sight. An event beyond the last visible level changes nothing that
+    can be seen. When a visible level empties on a side whose places were all
+    taken, the last place may then show nothing, or a level that was out of
+    sight: a real price, worse than the last one that was visible, with
+    shares. Which of those it shows is not checked, because the check looks
+    one row back and has no memory of what went out of sight earlier.
+
+    Three limits follow from what a table holds. A cancellation, a deletion
+    and an execution change the book alike and cannot be told apart. An event
+    out of sight cannot be checked. And a level may come into sight that no
+    row of the table ever added.
 
     `starts_empty` says whether the book before the first row is known to be
     empty, as it is for a table that begins with the day's first order. If it
@@ -420,7 +432,15 @@ def _explained(
     if expected is None:
         return False
     keys, level_sizes, last_place_unknown = expected
-    shown = -1 if last_place_unknown else len(keys)  # leave the last place out of the comparison
+    if last_place_unknown:
+        # The last place cannot be predicted, but not everything is possible there.
+        last_key, last_size = after[own][-1], after[own + 1][-1]
+        nothing = last_key == _NO_LEVEL and last_size == 0
+        real_price = last_key > 0 if direction == SELL else last_key < 0  # a bid's key is minus its price
+        from_out_of_sight = before[own][-1] < last_key < _NO_LEVEL and last_size > 0 and real_price
+        if not (nothing or from_out_of_sight):
+            return False
+    shown = -1 if last_place_unknown else len(keys)  # the places that can be predicted
     return keys[:shown] == after[own][:shown] and level_sizes[:shown] == after[own + 1][:shown]
 
 
