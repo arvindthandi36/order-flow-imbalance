@@ -203,8 +203,14 @@ def test_run_writes_the_table_the_summary_and_the_figure(short_session: Path) ->
     assert first_day["stocks"]["TEST"]["first_part"]["minutes_with_mid_change_known"] == 0
     medians = first_day["median_across_stocks_relative_to_kept"]
     assert medians["first_part"]["abs_mid_change_ticks_per_minute"] is None  # not known for the only stock
-    # The figure works in ten-minute steps, so this four-minute session is a single step, with no value of zero.
-    assert summary["figure"] == {"file": "session_profile.png", "step_minutes": 10, "values_of_zero_not_drawn": 0}
+    # The figure works in ten-minute steps, so this four-minute session is a single step.
+    # None of its values is zero or unknown.
+    assert summary["figure"] == {
+        "file": "session_profile.png",
+        "step_minutes": 10,
+        "values_of_zero_not_drawn": 0,
+        "values_not_known": 0,
+    }
 
     # The per-minute table: one line per day, stock and minute.
     table = pd.read_csv(short_session / "results" / "session_profile.csv", dtype={"minute": str})

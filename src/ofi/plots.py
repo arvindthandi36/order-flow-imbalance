@@ -6,6 +6,7 @@ for context, and one blue for the thing the figure is about.
 
 from __future__ import annotations
 
+import dataclasses
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +17,7 @@ matplotlib.use("Agg")  # draw straight to a file: no window is opened
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
 from matplotlib.ticker import FixedLocator, FuncFormatter, NullLocator
@@ -122,60 +124,106 @@ def relative_to_window(
 
     The average over the window is worked out from the same per-minute table,
     by the same rules as each step: it is the single step that spans the window.
+    Where that average is zero or not known, no multiple of it exists, and the
+    measure is "not a number" at every step.
     """
     steps = binned(minutes, bin_minutes, open_minute)
     minute = minute_of_day(minutes["minute"])
     inside = minutes[(minute >= start_minute) & (minute < end_minute)]
     window = binned(inside, end_minute - start_minute, start_minute).iloc[0]
     measures = [name for name, _ in PROFILE_ROWS]
-    relative = steps[measures] / window[measures]
+    baseline = window[measures].astype(float)
+    relative = steps[measures] / baseline.where(baseline > 0)
     relative.insert(0, "middle_minute", steps["middle_minute"])
     return relative
 
 
-def session_profile_figure(profile: pd.DataFrame, path: Path, bin_minutes: int = 5) -> dict[str, int]:
-    """Draw how spread, depth, trading and price moves change through the session on each day.
+@dataclasses.dataclass(frozen=True)
+class Panel:
+    """What one panel of the session figure shows: one measure on one day."""
+
+    measure: str  # the name of the column made by `binned`
+    title: str
+    day: str
+    hours: pd.Series  # the middle of each step, in hours after midnight
+    stocks: pd.DataFrame  # one column per stock: each step as a multiple of the stock's own average
+    median: pd.Series  # the middle value of the stocks at each step
+
+
+def session_minutes() -> tuple[int, int, int, int]:
+    """The open, the start of the hours kept, their end, and the close, in minutes after midnight."""
+    open_minute, close_minute = (int(edge // (60 * NS)) for edge in regular_hours_ns())
+    start_minute, end_minute = (int(edge // (60 * NS)) for edge in analysis_window_ns())
+    return open_minute, start_minute, end_minute, close_minute
+
+
+def session_profile_panels(profile: pd.DataFrame, bin_minutes: int) -> list[Panel]:
+    """The numbers the session figure shows: one panel per measure (top to bottom) and day (left to right).
 
     `profile` is the per-minute table of ofi.profile. Every line is one stock,
     in steps of `bin_minutes` minutes, divided by that stock's own average over
     the hours the analysis keeps, so stocks with very different prices and
-    sizes share one scale. The scale is logarithmic: half and double are the
-    same distance from 1.
-
-    Returns how many values could not be drawn because they are zero, which a
-    logarithmic scale has no place for.
+    sizes share one scale. The median is the middle value of the stocks at
+    each step, among those whose value is known there. A value of zero is a
+    value like any other and takes part in the median, although the figure
+    cannot show it.
     """
-    open_minute, close_minute = (int(edge // (60 * NS)) for edge in regular_hours_ns())
-    start_minute, end_minute = (int(edge // (60 * NS)) for edge in analysis_window_ns())
+    open_minute, start_minute, end_minute, _ = session_minutes()
     days = [day for day in config.DAYS if day in set(profile["day"])]
-    relative: dict[tuple[str, str], pd.DataFrame] = {}
+    relative: dict[str, dict[str, pd.DataFrame]] = {day: {} for day in days}
     for (day, ticker), minutes in profile.groupby(["day", "ticker"], sort=False):
-        relative[(str(day), str(ticker))] = relative_to_window(
-            minutes, bin_minutes, open_minute, start_minute, end_minute
-        )
+        if day in relative:
+            relative[str(day)][str(ticker)] = relative_to_window(
+                minutes, bin_minutes, open_minute, start_minute, end_minute
+            )
+    panels = []
+    for measure, title in PROFILE_ROWS:
+        for day in days:
+            stocks = pd.DataFrame({ticker: steps[measure] for ticker, steps in relative[day].items()})
+            hours = next(iter(relative[day].values()))["middle_minute"] / 60
+            panels.append(Panel(measure, title, day, hours, stocks, stocks.median(axis=1)))
+    return panels
 
-    not_drawn = 0
+
+def values_not_drawn(panels: list[Panel]) -> dict[str, int]:
+    """How many of the stocks' values the figure cannot show, by reason.
+
+    A value of zero has no place on a logarithmic scale. A value that is not
+    known has no place on any: nothing was quoted in the step, no change in
+    the mid price is known in it, or the stock's own average is zero or unknown.
+    """
+    return {
+        "values_of_zero_not_drawn": sum(int((panel.stocks == 0).sum().sum()) for panel in panels),
+        "values_not_known": sum(int(panel.stocks.isna().sum().sum()) for panel in panels),
+    }
+
+
+def draw_session_profile(panels: list[Panel], bin_minutes: int) -> Figure:
+    """Draw the panels of session_profile_panels as one figure.
+
+    The vertical scale is logarithmic: half and double are the same distance
+    from 1. Values of zero cannot be placed on it and are left out.
+    """
+    open_minute, start_minute, end_minute, close_minute = session_minutes()
+    days = list(dict.fromkeys(panel.day for panel in panels))  # each day once, in the order of the panels
     with plt.rc_context(STYLE):
         figure, axes = plt.subplots(
             len(PROFILE_ROWS), len(days), figsize=(9, 10.6), sharex=True, sharey="row", squeeze=False
         )
-        for row, (measure, title) in enumerate(PROFILE_ROWS):
+        for row in range(len(PROFILE_ROWS)):
             lowest, highest = np.inf, -np.inf
-            for column, day in enumerate(days):
+            for column in range(len(days)):
                 axis = axes[row][column]
-                tickers = [ticker for (a_day, ticker) in relative if a_day == day]
-                lines = pd.DataFrame({ticker: relative[(day, ticker)][measure] for ticker in tickers})
-                middle = relative[(day, tickers[0])]["middle_minute"] / 60  # in hours, for the horizontal axis
-                not_drawn += int((lines == 0).sum().sum())
-                lines = lines.where(lines > 0)
+                panel = panels[row * len(days) + column]
+                lines = panel.stocks.where(panel.stocks > 0)
                 # What is left out of the analysis, behind everything else.
                 for left, right in ((open_minute, start_minute), (end_minute, close_minute)):
                     if right > left:
                         axis.axvspan(left / 60, right / 60, color=SHADE, linewidth=0, zorder=0)
                 axis.axhline(1, color=SECOND_INK, linewidth=1.5, dashes=(4, 2.7), zorder=1)
-                for ticker in tickers:
-                    axis.plot(middle, lines[ticker], color=CONTEXT, linewidth=1, zorder=2)
-                axis.plot(middle, lines.median(axis=1), color=MAIN, linewidth=2, zorder=3)
+                for ticker in lines.columns:
+                    axis.plot(panel.hours, lines[ticker], color=CONTEXT, linewidth=1, zorder=2)
+                axis.plot(panel.hours, panel.median.where(panel.median > 0), color=MAIN, linewidth=2, zorder=3)
                 lowest = min(lowest, float(lines.min().min()))
                 highest = max(highest, float(lines.max().max()))
                 axis.grid(True, axis="y", zorder=0)
@@ -183,10 +231,10 @@ def session_profile_figure(profile: pd.DataFrame, path: Path, bin_minutes: int =
                 for side in ("top", "right", "left"):
                     axis.spines[side].set_visible(False)
                 if column == 0:
-                    axis.set_title(title, pad=6)
+                    axis.set_title(panel.title, pad=6)
                 if row == 0:
                     axis.annotate(
-                        DAY_TITLES.get(day, day),
+                        DAY_TITLES.get(panel.day, panel.day),
                         xy=(0.5, 1.0),
                         xycoords="axes fraction",
                         xytext=(0, 26),
@@ -235,7 +283,7 @@ def session_profile_figure(profile: pd.DataFrame, path: Path, bin_minutes: int =
         )
         figure.legend(
             handles=[
-                Line2D([], [], color=MAIN, linewidth=2, label="the middle one of the five stocks (median)"),
+                Line2D([], [], color=MAIN, linewidth=2, label="the middle one of the stocks (median)"),
                 Line2D([], [], color=CONTEXT, linewidth=1, label="each stock"),
                 Line2D([], [], color=SECOND_INK, linewidth=1.5, dashes=(4, 2.7), label="the stock's own average (1×)"),
                 Patch(facecolor=SHADE, edgecolor="none", label="left out of the analysis"),
@@ -249,10 +297,25 @@ def session_profile_figure(profile: pd.DataFrame, path: Path, bin_minutes: int =
             labelcolor=SECOND_INK,
         )
         figure.subplots_adjust(left=0.065, right=0.97, top=0.855, bottom=0.055, hspace=0.3, wspace=0.07)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        # Written under a temporary name and renamed when complete, like every other output.
-        partial = path.with_name(path.name + ".partial")
-        figure.savefig(partial, dpi=200, format=path.suffix.lstrip("."))
+    return figure
+
+
+def session_profile_figure(profile: pd.DataFrame, path: Path, bin_minutes: int) -> dict[str, int]:
+    """Draw how spread, depth, trading and price moves change through the session on each day.
+
+    The numbers come from session_profile_panels and the drawing from
+    draw_session_profile. Returns how many values could not be drawn, by
+    reason (values_not_drawn).
+    """
+    panels = session_profile_panels(profile, bin_minutes)
+    figure = draw_session_profile(panels, bin_minutes)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # Written under a temporary name and renamed when complete, like every other output.
+    partial = path.with_name(path.name + ".partial")
+    try:
+        with plt.rc_context(STYLE):
+            figure.savefig(partial, dpi=200, format=path.suffix.lstrip("."))
+    finally:
         plt.close(figure)
-        partial.replace(path)
-    return {"values_of_zero_not_drawn": not_drawn}
+    partial.replace(path)
+    return values_not_drawn(panels)
