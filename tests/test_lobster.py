@@ -53,7 +53,7 @@ README = b"Sample Files Readme\n"
 SERVER_DATE = "Mon, 26 Oct 2026 11:56:49 GMT"
 
 
-def make_zip(members: dict[str, bytes] | None = None) -> bytes:
+def make_zip(members: dict[str, bytes] | None = None, compression: int = zipfile.ZIP_STORED) -> bytes:
     """A zip file holding `members` (by default the three files of a sound sample)."""
     if members is None:
         members = {
@@ -62,8 +62,8 @@ def make_zip(members: dict[str, bytes] | None = None) -> bytes:
             "LOBSTER_SampleFiles_ReadMe.txt": README,
         }
     buffer = io.BytesIO()
-    # ZIP_STORED keeps each file's bytes as they are, which lets a test damage one.
-    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_STORED) as archive:
+    # ZIP_STORED, the default here, keeps each file's bytes as they are, which lets a test damage one.
+    with zipfile.ZipFile(buffer, "w", compression) as archive:
         for name, body in members.items():
             archive.writestr(name, body)
     return buffer.getvalue()
@@ -289,6 +289,32 @@ def test_a_table_that_claims_to_be_enormous_is_refused(tiny_lobster: Path, monke
     assert describe_sample(make_zip(), "TEST")["covers_from_ms"] == 34_200_000
 
 
+def test_an_oversized_file_of_any_kind_is_refused_before_anything_is_unpacked(
+    tiny_lobster: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def unpack(archive: zipfile.ZipFile) -> None:
+        raise AssertionError("the zip file was unpacked before the sizes inside it were looked at")
+
+    monkeypatch.setattr(zipfile.ZipFile, "testzip", unpack)
+    monkeypatch.setattr(lobster, "MAX_MEMBER_BYTES", 200)
+    # The two tables are small (131 and 78 bytes). The file that is too large is the read-me.
+    padded = make_zip(
+        {
+            BOOK_NAME: "\n".join(BOOK_LINES).encode() + b"\n",
+            MESSAGE_NAME: "\n".join(MESSAGE_LINES).encode() + b"\n",
+            "LOBSTER_SampleFiles_ReadMe.txt": b"x" * 500,
+        }
+    )
+    with pytest.raises(RuntimeError, match="ReadMe.txt claims to be 500 bytes: refused"):
+        describe_sample(padded, "TEST")
+
+
+def test_a_zip_file_cut_short_is_reported_as_one(tiny_lobster: Path) -> None:
+    whole = make_zip()
+    with pytest.raises(RuntimeError, match=r"begins like a zip file but cannot be read as one.*150 bytes received"):
+        describe_sample(whole[:150], "TEST")
+
+
 # --- reading the tables -----------------------------------------------------
 
 
@@ -440,14 +466,20 @@ def test_fetch_sample_refuses_a_file_that_changed_on_disk(tiny_lobster: Path, mo
 def test_fetch_sample_downloads_again_if_the_file_was_deleted(
     tiny_lobster: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    asked = serve(monkeypatch, make_zip())
+    content = make_zip()
+    asked = serve(monkeypatch, content)
     path = fetch_sample("TEST")
     recorded = config.MANIFEST_PATH.read_text()
     path.unlink()
+
+    def write_record(*details: object) -> None:
+        raise AssertionError("the record of the first download was written again")
+
+    monkeypatch.setattr(lobster, "record_in_manifest", write_record)
     assert fetch_sample("TEST") == path
-    assert path.read_bytes() == make_zip()
+    assert path.read_bytes() == content
     assert len(asked) == 2
-    assert config.MANIFEST_PATH.read_text() == recorded  # the record is the first download's and is not rewritten
+    assert config.MANIFEST_PATH.read_text() == recorded  # the record is still the first download's
 
 
 def test_fetch_sample_refuses_a_download_that_is_not_the_file_recorded(
@@ -459,9 +491,53 @@ def test_fetch_sample_refuses_a_download_that_is_not_the_file_recorded(
     # The server now sends a sound sample file with other contents.
     other = make_zip({MESSAGE_NAME: b"34200.5,1,11,100,100000,1\n", BOOK_NAME: b"100300,500,100000,100,0,0,0,0\n"})
     serve(monkeypatch, other)
-    with pytest.raises(RuntimeError, match="no longer the file recorded"):
+    with pytest.raises(RuntimeError, match=rf"no longer the file recorded.*it is now {len(other):,} bytes"):
         fetch_sample("TEST")
     assert not path.exists()  # and the stranger is not kept
+
+
+def test_fetch_sample_says_what_arrived_in_place_of_the_recorded_file(
+    tiny_lobster: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    content = make_zip()
+    serve(monkeypatch, content)
+    path = fetch_sample("TEST")
+    recorded = config.MANIFEST_PATH.read_text()
+    path.unlink()
+    # The samples have moved behind a sign-in page.
+    serve(monkeypatch, b"<html>Please sign in</html>")
+    with pytest.raises(RuntimeError, match="did not send a zip file.*login"):
+        fetch_sample("TEST")
+    # The connection drops half way through the file.
+    serve(monkeypatch, content[: len(content) // 2])
+    with pytest.raises(RuntimeError, match="begins like a zip file but cannot be read as one"):
+        fetch_sample("TEST")
+    assert list(path.parent.iterdir()) == []  # nothing was kept either time
+    assert config.MANIFEST_PATH.read_text() == recorded
+
+
+def test_a_download_cut_off_while_it_is_saved_leaves_nothing_under_the_final_name(
+    tiny_lobster: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    content = make_zip()
+    serve(monkeypatch, content)
+    write_whole = Path.write_bytes
+
+    def cut_off(self: Path, data: bytes) -> int:
+        write_whole(self, data[: len(data) // 2])
+        raise OSError("the disk is full")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "write_bytes", cut_off)
+        with pytest.raises(OSError, match="the disk is full"):
+            fetch_sample("TEST")
+    # Half a file must not sit under the name that later runs take on trust.
+    assert not sample_path("TEST").exists()
+    assert read_manifest(config.MANIFEST_PATH)["files"] == {}
+    # The next run downloads the file again, whole, and records it.
+    assert fetch_sample("TEST").read_bytes() == content
+    assert [entry.name for entry in sample_path("TEST").parent.iterdir()] == [sample_filename("TEST")]
+    assert list(read_manifest(config.MANIFEST_PATH)["files"]) == ["lobster/" + sample_filename("TEST")]
 
 
 def test_fetch_sample_keeps_nothing_when_the_server_sends_a_page(

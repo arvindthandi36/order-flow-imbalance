@@ -72,8 +72,8 @@ SAMPLE_NAME = re.compile(r"LOBSTER_SampleFile_([A-Z]+)_(\d{4}-\d{2}-\d{2})_(\d+)
 # and ..._orderbook_<levels>.csv, where start and end are the times the file
 # covers, in milliseconds after midnight.
 MEMBER_NAME = re.compile(r"([A-Z]+)_(\d{4}-\d{2}-\d{2})_(\d+)_(\d+)_(message|orderbook)_(\d+)\.csv")
-# No table in the samples comes near this size. A zip file that claims to hold
-# something larger is refused before it is read.
+# No file in the samples comes near this size. A zip file that claims to hold
+# anything larger is refused before any of it is unpacked.
 MAX_MEMBER_BYTES: int = 2 * 1024**3
 # The only characters a table may hold: digits, the comma between fields, the
 # minus sign (a sell order's direction, the price of an empty bid level) and
@@ -141,22 +141,33 @@ def describe_sample(content: bytes, ticker: str) -> dict[str, Any]:
             f"begin {content[:60]!r}. The samples may now need a login or a request form. "
             "This script does not log in: the files would have to be obtained another way."
         )
-    with zipfile.ZipFile(io.BytesIO(content)) as archive:
-        # A zip file carries a checksum (CRC-32) of each file inside it.
-        # testzip() reads every one and names the first that fails.
-        damaged = archive.testzip()
-        if damaged is not None:
-            raise RuntimeError(
-                f"{damaged} inside the zip file for {ticker} fails its checksum: the download is damaged"
-            )
-        tables = _tables_inside(archive, ticker)
-        members = []
-        for info in archive.infolist():
-            fingerprint = hashlib.sha256()
-            with archive.open(info) as source:
-                while chunk := source.read(CHUNK_BYTES):
-                    fingerprint.update(chunk)
-            members.append({"name": info.filename, "bytes": info.file_size, "sha256": fingerprint.hexdigest()})
+    try:
+        with zipfile.ZipFile(io.BytesIO(content)) as archive:
+            return _describe_open_zip(archive, ticker)
+    except zipfile.BadZipFile as error:
+        raise RuntimeError(
+            f"what LOBSTER's server sent for {ticker} begins like a zip file but cannot be read as one "
+            f"({error}; {len(content):,} bytes received). The download was probably cut short."
+        ) from error
+
+
+def _describe_open_zip(archive: zipfile.ZipFile, ticker: str) -> dict[str, Any]:
+    """The checks and the listing of describe_sample, on a zip file that is already open."""
+    # First, from the list of contents alone and before anything is unpacked:
+    # are the two tables there, and does any file claim to be too large?
+    tables = _tables_inside(archive, ticker)
+    # A zip file carries a checksum (CRC-32) of each file inside it.
+    # testzip() unpacks every one and names the first that fails.
+    damaged = archive.testzip()
+    if damaged is not None:
+        raise RuntimeError(f"{damaged} inside the zip file for {ticker} fails its checksum: the download is damaged")
+    members = []
+    for info in archive.infolist():
+        fingerprint = hashlib.sha256()
+        with archive.open(info) as source:
+            while chunk := source.read(CHUNK_BYTES):
+                fingerprint.update(chunk)
+        members.append({"name": info.filename, "bytes": info.file_size, "sha256": fingerprint.hexdigest()})
     return {
         "covers_from_ms": tables["start_ms"],
         "covers_to_ms": tables["end_ms"],
@@ -165,11 +176,17 @@ def describe_sample(content: bytes, ticker: str) -> dict[str, Any]:
 
 
 def _tables_inside(archive: zipfile.ZipFile, ticker: str) -> dict[str, Any]:
-    """Find the message table and the order book table in an open zip file."""
+    """Find the message table and the order book table in an open zip file.
+
+    Only the zip file's list of contents is read. Raises an error if any file
+    inside, table or not, claims to be larger than MAX_MEMBER_BYTES.
+    """
     day = config.LOBSTER_DATE.isoformat()
     found: dict[str, zipfile.ZipInfo] = {}
     spans = set()
     for info in archive.infolist():
+        if info.file_size > MAX_MEMBER_BYTES:
+            raise RuntimeError(f"{info.filename} claims to be {info.file_size:,} bytes: refused")
         match = MEMBER_NAME.fullmatch(info.filename)
         if match is None:
             continue  # the read-me file, for instance
@@ -180,8 +197,6 @@ def _tables_inside(archive: zipfile.ZipFile, ticker: str) -> dict[str, Any]:
             )
         if kind in found:
             raise RuntimeError(f"the zip file for {ticker} holds more than one {kind} table")
-        if info.file_size > MAX_MEMBER_BYTES:
-            raise RuntimeError(f"{info.filename} claims to be {info.file_size:,} bytes: refused")
         found[kind] = info
         spans.add((int(start_ms), int(end_ms)))
     if set(found) != {"message", "orderbook"}:
@@ -217,13 +232,16 @@ def fetch_sample(ticker: str) -> Path:
     url = sample_url(ticker)
     print(f"downloading {url}", flush=True)
     content, last_modified = get(url)
+    # Is it a sample file at all? Asked first, so that a sign-in page or a
+    # download cut short is reported as what it is.
+    inside = describe_sample(content, ticker)
     sha256 = hashlib.sha256(content).hexdigest()
     if recorded is not None and sha256 != recorded["sha256"]:
         raise RuntimeError(
-            f"{url} is no longer the file recorded in the manifest (expected SHA-256 {recorded['sha256']}, "
-            f"got {sha256}). The saved results describe a file that can no longer be downloaded."
+            f"{url} is no longer the file recorded in the manifest: it is now {len(content):,} bytes with "
+            f"SHA-256 {sha256}, and the record says {recorded['bytes']:,} bytes with SHA-256 "
+            f"{recorded['sha256']}. The saved results describe the recorded file."
         )
-    inside = describe_sample(content, ticker)  # raises unless it is the zip file expected
     dest.parent.mkdir(parents=True, exist_ok=True)
     partial = dest.with_name(dest.name + ".partial")
     partial.write_bytes(content)
