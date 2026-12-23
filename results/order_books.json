@@ -170,6 +170,24 @@
           "best_ask": 1885200
         }
       ],
+      "auction_imbalance_messages": {
+        "C": {
+          "messages": 300,
+          "first_time_ns": 57300138019835,
+          "last_time_ns": 57599150003644,
+          "gaps_to_the_nearest_second": {
+            "1": 299
+          }
+        },
+        "O": {
+          "messages": 120,
+          "first_time_ns": 34080088515423,
+          "last_time_ns": 34199131623680,
+          "gaps_to_the_nearest_second": {
+            "1": 119
+          }
+        }
+      },
       "events_by_type": {
         "new_order": 1063055,
         "partial_cancel": 2820,
@@ -260,6 +278,24 @@
           "best_ask": 17660000
         }
       ],
+      "auction_imbalance_messages": {
+        "C": {
+          "messages": 301,
+          "first_time_ns": 57300240406696,
+          "last_time_ns": 57600336510445,
+          "gaps_to_the_nearest_second": {
+            "1": 300
+          }
+        },
+        "O": {
+          "messages": 120,
+          "first_time_ns": 34080162790570,
+          "last_time_ns": 34199004411299,
+          "gaps_to_the_nearest_second": {
+            "1": 119
+          }
+        }
+      },
       "events_by_type": {
         "new_order": 679930,
         "partial_cancel": 81,
@@ -350,6 +386,24 @@
           "best_ask": 11730200
         }
       ],
+      "auction_imbalance_messages": {
+        "C": {
+          "messages": 300,
+          "first_time_ns": 57300245947564,
+          "last_time_ns": 57599087470110,
+          "gaps_to_the_nearest_second": {
+            "1": 299
+          }
+        },
+        "O": {
+          "messages": 120,
+          "first_time_ns": 34080070699487,
+          "last_time_ns": 34199007871134,
+          "gaps_to_the_nearest_second": {
+            "1": 119
+          }
+        }
+      },
       "events_by_type": {
         "new_order": 776724,
         "partial_cancel": 11,
@@ -440,6 +494,24 @@
           "best_ask": 531700
         }
       ],
+      "auction_imbalance_messages": {
+        "C": {
+          "messages": 300,
+          "first_time_ns": 57300245528377,
+          "last_time_ns": 57599090824932,
+          "gaps_to_the_nearest_second": {
+            "1": 299
+          }
+        },
+        "O": {
+          "messages": 120,
+          "first_time_ns": 34080113161593,
+          "last_time_ns": 34199126753077,
+          "gaps_to_the_nearest_second": {
+            "1": 119
+          }
+        }
+      },
       "events_by_type": {
         "new_order": 749029,
         "partial_cancel": 3533,
@@ -530,6 +602,25 @@
           "best_ask": 1167900
         }
       ],
+      "auction_imbalance_messages": {
+        "C": {
+          "messages": 300,
+          "first_time_ns": 57300274867777,
+          "last_time_ns": 57599025946039,
+          "gaps_to_the_nearest_second": {
+            "1": 299
+          }
+        },
+        "O": {
+          "messages": 121,
+          "first_time_ns": 34080031648164,
+          "last_time_ns": 34200719996331,
+          "gaps_to_the_nearest_second": {
+            "1": 119,
+            "2": 1
+          }
+        }
+      },
       "events_by_type": {
         "new_order": 1136573,
         "partial_cancel": 2852,

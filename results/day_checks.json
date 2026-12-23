@@ -26,6 +26,8 @@
               "executions": 54564,
               "executions_at_best": 54564,
               "executions_with_no_row_before": 0,
+              "executions_marked_not_printable": 7,
+              "executions_straight_after_one_on_the_other_side": 8,
               "rows_crossed": 0,
               "rows_locked": 0,
               "rows_without_bid": 0,
@@ -35,7 +37,8 @@
               "rows_without_level_5": 0,
               "rows_without_level_10": 0,
               "rows_with_best_quote_off_the_tick": 0,
-              "rows_not_explained_by_their_event": 0
+              "rows_not_explained_by_their_event": 0,
+              "order_events_that_change_no_visible_level": 487738
             },
             "events_by_type": {
               "new_order": 1056435,
@@ -54,6 +57,8 @@
               "executions": 39912,
               "executions_at_best": 39912,
               "executions_with_no_row_before": 0,
+              "executions_marked_not_printable": 4,
+              "executions_straight_after_one_on_the_other_side": 5,
               "rows_crossed": 0,
               "rows_locked": 0,
               "rows_without_bid": 0,
@@ -63,7 +68,8 @@
               "rows_without_level_5": 0,
               "rows_without_level_10": 0,
               "rows_with_best_quote_off_the_tick": 0,
-              "rows_not_explained_by_their_event": 0
+              "rows_not_explained_by_their_event": 0,
+              "order_events_that_change_no_visible_level": 350287
             },
             "events_by_type": {
               "new_order": 807172,
@@ -87,6 +93,8 @@
               "executions": 22774,
               "executions_at_best": 22774,
               "executions_with_no_row_before": 0,
+              "executions_marked_not_printable": 0,
+              "executions_straight_after_one_on_the_other_side": 0,
               "rows_crossed": 0,
               "rows_locked": 0,
               "rows_without_bid": 0,
@@ -96,7 +104,8 @@
               "rows_without_level_5": 0,
               "rows_without_level_10": 0,
               "rows_with_best_quote_off_the_tick": 0,
-              "rows_not_explained_by_their_event": 0
+              "rows_not_explained_by_their_event": 0,
+              "order_events_that_change_no_visible_level": 777360
             },
             "events_by_type": {
               "new_order": 673701,
@@ -115,6 +124,8 @@
               "executions": 17570,
               "executions_at_best": 17570,
               "executions_with_no_row_before": 0,
+              "executions_marked_not_printable": 0,
+              "executions_straight_after_one_on_the_other_side": 0,
               "rows_crossed": 0,
               "rows_locked": 0,
               "rows_without_bid": 0,
@@ -124,7 +135,8 @@
               "rows_without_level_5": 0,
               "rows_without_level_10": 0,
               "rows_with_best_quote_off_the_tick": 0,
-              "rows_not_explained_by_their_event": 0
+              "rows_not_explained_by_their_event": 0,
+              "order_events_that_change_no_visible_level": 607890
             },
             "events_by_type": {
               "new_order": 525206,
@@ -148,6 +160,8 @@
               "executions": 9353,
               "executions_at_best": 9353,
               "executions_with_no_row_before": 0,
+              "executions_marked_not_printable": 0,
+              "executions_straight_after_one_on_the_other_side": 0,
               "rows_crossed": 0,
               "rows_locked": 0,
               "rows_without_bid": 0,
@@ -157,7 +171,8 @@
               "rows_without_level_5": 0,
               "rows_without_level_10": 0,
               "rows_with_best_quote_off_the_tick": 0,
-              "rows_not_explained_by_their_event": 0
+              "rows_not_explained_by_their_event": 0,
+              "order_events_that_change_no_visible_level": 738892
             },
             "events_by_type": {
               "new_order": 773653,
@@ -176,6 +191,8 @@
               "executions": 7162,
               "executions_at_best": 7162,
               "executions_with_no_row_before": 0,
+              "executions_marked_not_printable": 0,
+              "executions_straight_after_one_on_the_other_side": 0,
               "rows_crossed": 0,
               "rows_locked": 0,
               "rows_without_bid": 0,
@@ -185,7 +202,8 @@
               "rows_without_level_5": 0,
               "rows_without_level_10": 0,
               "rows_with_best_quote_off_the_tick": 0,
-              "rows_not_explained_by_their_event": 0
+              "rows_not_explained_by_their_event": 0,
+              "order_events_that_change_no_visible_level": 584604
             },
             "events_by_type": {
               "new_order": 619112,
@@ -209,6 +227,8 @@
               "executions": 25935,
               "executions_at_best": 25935,
               "executions_with_no_row_before": 0,
+              "executions_marked_not_printable": 27,
+              "executions_straight_after_one_on_the_other_side": 29,
               "rows_crossed": 0,
               "rows_locked": 0,
               "rows_without_bid": 0,
@@ -218,7 +238,8 @@
               "rows_without_level_5": 0,
               "rows_without_level_10": 0,
               "rows_with_best_quote_off_the_tick": 0,
-              "rows_not_explained_by_their_event": 0
+              "rows_not_explained_by_their_event": 0,
+              "order_events_that_change_no_visible_level": 87806
             },
             "events_by_type": {
               "new_order": 748635,
@@ -237,6 +258,8 @@
               "executions": 18234,
               "executions_at_best": 18234,
               "executions_with_no_row_before": 0,
+              "executions_marked_not_printable": 24,
+              "executions_straight_after_one_on_the_other_side": 26,
               "rows_crossed": 0,
               "rows_locked": 0,
               "rows_without_bid": 0,
@@ -246,7 +269,8 @@
               "rows_without_level_5": 0,
               "rows_without_level_10": 0,
               "rows_with_best_quote_off_the_tick": 0,
-              "rows_not_explained_by_their_event": 0
+              "rows_not_explained_by_their_event": 0,
+              "order_events_that_change_no_visible_level": 56028
             },
             "events_by_type": {
               "new_order": 586299,
@@ -270,6 +294,8 @@
               "executions": 50133,
               "executions_at_best": 50133,
               "executions_with_no_row_before": 0,
+              "executions_marked_not_printable": 211,
+              "executions_straight_after_one_on_the_other_side": 273,
               "rows_crossed": 0,
               "rows_locked": 0,
               "rows_without_bid": 0,
@@ -279,7 +305,8 @@
               "rows_without_level_5": 0,
               "rows_without_level_10": 0,
               "rows_with_best_quote_off_the_tick": 0,
-              "rows_not_explained_by_their_event": 0
+              "rows_not_explained_by_their_event": 0,
+              "order_events_that_change_no_visible_level": 227732
             },
             "events_by_type": {
               "new_order": 1134244,
@@ -298,6 +325,8 @@
               "executions": 38143,
               "executions_at_best": 38143,
               "executions_with_no_row_before": 0,
+              "executions_marked_not_printable": 175,
+              "executions_straight_after_one_on_the_other_side": 229,
               "rows_crossed": 0,
               "rows_locked": 0,
               "rows_without_bid": 0,
@@ -307,7 +336,8 @@
               "rows_without_level_5": 0,
               "rows_without_level_10": 0,
               "rows_with_best_quote_off_the_tick": 0,
-              "rows_not_explained_by_their_event": 0
+              "rows_not_explained_by_their_event": 0,
+              "order_events_that_change_no_visible_level": 166704
             },
             "events_by_type": {
               "new_order": 907974,
@@ -329,6 +359,8 @@
             "executions": 162759,
             "executions_at_best": 162759,
             "executions_with_no_row_before": 0,
+            "executions_marked_not_printable": 245,
+            "executions_straight_after_one_on_the_other_side": 310,
             "rows_crossed": 0,
             "rows_locked": 0,
             "rows_without_bid": 0,
@@ -338,7 +370,8 @@
             "rows_without_level_5": 0,
             "rows_without_level_10": 0,
             "rows_with_best_quote_off_the_tick": 0,
-            "rows_not_explained_by_their_event": 0
+            "rows_not_explained_by_their_event": 0,
+            "order_events_that_change_no_visible_level": 2319528
           },
           "events_by_type": {
             "new_order": 4386668,
@@ -357,6 +390,8 @@
             "executions": 121021,
             "executions_at_best": 121021,
             "executions_with_no_row_before": 0,
+            "executions_marked_not_printable": 203,
+            "executions_straight_after_one_on_the_other_side": 260,
             "rows_crossed": 0,
             "rows_locked": 0,
             "rows_without_bid": 0,
@@ -366,7 +401,8 @@
             "rows_without_level_5": 0,
             "rows_without_level_10": 0,
             "rows_with_best_quote_off_the_tick": 0,
-            "rows_not_explained_by_their_event": 0
+            "rows_not_explained_by_their_event": 0,
+            "order_events_that_change_no_visible_level": 1765513
           },
           "events_by_type": {
             "new_order": 3445763,
@@ -396,6 +432,8 @@
               "executions": 23658,
               "executions_at_best": 23658,
               "executions_with_no_row_before": 0,
+              "executions_marked_not_printable": 0,
+              "executions_straight_after_one_on_the_other_side": 0,
               "rows_crossed": 0,
               "rows_locked": 0,
               "rows_without_bid": 0,
@@ -405,7 +443,8 @@
               "rows_without_level_5": 0,
               "rows_without_level_10": 0,
               "rows_with_best_quote_off_the_tick": 0,
-              "rows_not_explained_by_their_event": 0
+              "rows_not_explained_by_their_event": 0,
+              "order_events_that_change_no_visible_level": 0
             },
             "events_by_type": {
               "new_order": 191015,
@@ -424,6 +463,8 @@
               "executions": 15511,
               "executions_at_best": 15511,
               "executions_with_no_row_before": 0,
+              "executions_marked_not_printable": 0,
+              "executions_straight_after_one_on_the_other_side": 0,
               "rows_crossed": 0,
               "rows_locked": 0,
               "rows_without_bid": 0,
@@ -433,7 +474,8 @@
               "rows_without_level_5": 0,
               "rows_without_level_10": 0,
               "rows_with_best_quote_off_the_tick": 0,
-              "rows_not_explained_by_their_event": 0
+              "rows_not_explained_by_their_event": 0,
+              "order_events_that_change_no_visible_level": 0
             },
             "events_by_type": {
               "new_order": 148628,
@@ -457,6 +499,8 @@
               "executions": 8974,
               "executions_at_best": 8974,
               "executions_with_no_row_before": 0,
+              "executions_marked_not_printable": 0,
+              "executions_straight_after_one_on_the_other_side": 0,
               "rows_crossed": 0,
               "rows_locked": 0,
               "rows_without_bid": 0,
@@ -466,7 +510,8 @@
               "rows_without_level_5": 0,
               "rows_without_level_10": 0,
               "rows_with_best_quote_off_the_tick": 0,
-              "rows_not_explained_by_their_event": 0
+              "rows_not_explained_by_their_event": 0,
+              "order_events_that_change_no_visible_level": 0
             },
             "events_by_type": {
               "new_order": 131954,
@@ -485,6 +530,8 @@
               "executions": 6453,
               "executions_at_best": 6453,
               "executions_with_no_row_before": 0,
+              "executions_marked_not_printable": 0,
+              "executions_straight_after_one_on_the_other_side": 0,
               "rows_crossed": 0,
               "rows_locked": 0,
               "rows_without_bid": 0,
@@ -494,7 +541,8 @@
               "rows_without_level_5": 0,
               "rows_without_level_10": 0,
               "rows_with_best_quote_off_the_tick": 0,
-              "rows_not_explained_by_their_event": 0
+              "rows_not_explained_by_their_event": 0,
+              "order_events_that_change_no_visible_level": 0
             },
             "events_by_type": {
               "new_order": 107523,
@@ -518,6 +566,8 @@
               "executions": 7765,
               "executions_at_best": 7764,
               "executions_with_no_row_before": 1,
+              "executions_marked_not_printable": 0,
+              "executions_straight_after_one_on_the_other_side": 0,
               "rows_crossed": 0,
               "rows_locked": 0,
               "rows_without_bid": 0,
@@ -527,7 +577,8 @@
               "rows_without_level_5": 0,
               "rows_without_level_10": 0,
               "rows_with_best_quote_off_the_tick": 0,
-              "rows_not_explained_by_their_event": 0
+              "rows_not_explained_by_their_event": 0,
+              "order_events_that_change_no_visible_level": 0
             },
             "events_by_type": {
               "new_order": 71258,
@@ -546,6 +597,8 @@
               "executions": 5154,
               "executions_at_best": 5154,
               "executions_with_no_row_before": 0,
+              "executions_marked_not_printable": 0,
+              "executions_straight_after_one_on_the_other_side": 0,
               "rows_crossed": 0,
               "rows_locked": 0,
               "rows_without_bid": 0,
@@ -555,7 +608,8 @@
               "rows_without_level_5": 0,
               "rows_without_level_10": 0,
               "rows_with_best_quote_off_the_tick": 0,
-              "rows_not_explained_by_their_event": 0
+              "rows_not_explained_by_their_event": 0,
+              "order_events_that_change_no_visible_level": 0
             },
             "events_by_type": {
               "new_order": 57860,
@@ -579,6 +633,8 @@
               "executions": 28924,
               "executions_at_best": 28923,
               "executions_with_no_row_before": 1,
+              "executions_marked_not_printable": 0,
+              "executions_straight_after_one_on_the_other_side": 0,
               "rows_crossed": 0,
               "rows_locked": 0,
               "rows_without_bid": 0,
@@ -588,7 +644,8 @@
               "rows_without_level_5": 0,
               "rows_without_level_10": 0,
               "rows_with_best_quote_off_the_tick": 0,
-              "rows_not_explained_by_their_event": 0
+              "rows_not_explained_by_their_event": 0,
+              "order_events_that_change_no_visible_level": 0
             },
             "events_by_type": {
               "new_order": 304790,
@@ -607,6 +664,8 @@
               "executions": 19380,
               "executions_at_best": 19380,
               "executions_with_no_row_before": 0,
+              "executions_marked_not_printable": 0,
+              "executions_straight_after_one_on_the_other_side": 0,
               "rows_crossed": 0,
               "rows_locked": 0,
               "rows_without_bid": 0,
@@ -616,7 +675,8 @@
               "rows_without_level_5": 0,
               "rows_without_level_10": 0,
               "rows_with_best_quote_off_the_tick": 0,
-              "rows_not_explained_by_their_event": 0
+              "rows_not_explained_by_their_event": 0,
+              "order_events_that_change_no_visible_level": 0
             },
             "events_by_type": {
               "new_order": 224592,
@@ -640,6 +700,8 @@
               "executions": 29798,
               "executions_at_best": 29798,
               "executions_with_no_row_before": 0,
+              "executions_marked_not_printable": 0,
+              "executions_straight_after_one_on_the_other_side": 0,
               "rows_crossed": 0,
               "rows_locked": 0,
               "rows_without_bid": 0,
@@ -649,7 +711,8 @@
               "rows_without_level_5": 0,
               "rows_without_level_10": 0,
               "rows_with_best_quote_off_the_tick": 0,
-              "rows_not_explained_by_their_event": 0
+              "rows_not_explained_by_their_event": 0,
+              "order_events_that_change_no_visible_level": 0
             },
             "events_by_type": {
               "new_order": 329566,
@@ -668,6 +731,8 @@
               "executions": 20289,
               "executions_at_best": 20289,
               "executions_with_no_row_before": 0,
+              "executions_marked_not_printable": 0,
+              "executions_straight_after_one_on_the_other_side": 0,
               "rows_crossed": 0,
               "rows_locked": 0,
               "rows_without_bid": 0,
@@ -677,7 +742,8 @@
               "rows_without_level_5": 0,
               "rows_without_level_10": 0,
               "rows_with_best_quote_off_the_tick": 0,
-              "rows_not_explained_by_their_event": 0
+              "rows_not_explained_by_their_event": 0,
+              "order_events_that_change_no_visible_level": 0
             },
             "events_by_type": {
               "new_order": 253300,
@@ -699,6 +765,8 @@
             "executions": 99119,
             "executions_at_best": 99117,
             "executions_with_no_row_before": 2,
+            "executions_marked_not_printable": 0,
+            "executions_straight_after_one_on_the_other_side": 0,
             "rows_crossed": 0,
             "rows_locked": 0,
             "rows_without_bid": 0,
@@ -708,7 +776,8 @@
             "rows_without_level_5": 0,
             "rows_without_level_10": 0,
             "rows_with_best_quote_off_the_tick": 0,
-            "rows_not_explained_by_their_event": 0
+            "rows_not_explained_by_their_event": 0,
+            "order_events_that_change_no_visible_level": 0
           },
           "events_by_type": {
             "new_order": 1028583,
@@ -727,6 +796,8 @@
             "executions": 66787,
             "executions_at_best": 66787,
             "executions_with_no_row_before": 0,
+            "executions_marked_not_printable": 0,
+            "executions_straight_after_one_on_the_other_side": 0,
             "rows_crossed": 0,
             "rows_locked": 0,
             "rows_without_bid": 0,
@@ -736,7 +807,8 @@
             "rows_without_level_5": 0,
             "rows_without_level_10": 0,
             "rows_with_best_quote_off_the_tick": 0,
-            "rows_not_explained_by_their_event": 0
+            "rows_not_explained_by_their_event": 0,
+            "order_events_that_change_no_visible_level": 0
           },
           "events_by_type": {
             "new_order": 791903,
