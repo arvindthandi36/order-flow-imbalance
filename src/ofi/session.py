@@ -77,7 +77,8 @@ def regular_hours_ns() -> tuple[int, int]:
 def analysis_window_ns() -> tuple[int, int]:
     """The part of the session that is analysed: [10:00:00, 15:30:00) with the default settings."""
     minutes = config.SESSION_TRIM_MINUTES
-    if not isinstance(minutes, int) or minutes < 0:
+    # True and False count as whole numbers in Python (1 and 0), so they are refused by name.
+    if isinstance(minutes, bool) or not isinstance(minutes, int) or minutes < 0:
         raise ValueError(f"SESSION_TRIM_MINUTES must be a whole number of minutes, zero or more, not {minutes!r}")
     open_ns, close_ns = regular_hours_ns()
     trim_ns = minutes * 60 * NS
@@ -86,9 +87,35 @@ def analysis_window_ns() -> tuple[int, int]:
     return open_ns + trim_ns, close_ns - trim_ns
 
 
+def whole_nanoseconds(time_ns: np.ndarray, name: str) -> np.ndarray:
+    """The times as whole numbers of nanoseconds, or an error if one of them is not a whole number.
+
+    Times stored as whole numbers come back as they are. Times stored as
+    floating-point numbers are accepted if every one is a whole number (5.0 is
+    taken as 5) and come back as int64. A time with a fraction, a time that is
+    not known (NaN) and an infinite time are refused. Cutting a fraction off
+    would move a row to another instant, and every comparison with NaN is false, so a
+    table holding one could be out of order without being noticed. Anything
+    that is not a number is refused as well. `name` says what the times are, for
+    the message: "times" or "interval edges".
+    """
+    array = np.asarray(time_ns)
+    if array.dtype.kind in "iu":
+        return array
+    if array.dtype.kind != "f":
+        raise ValueError(f"the {name} must be whole numbers of nanoseconds, not values of type {array.dtype}")
+    # NaN is equal to nothing, itself included, so it fails the first test. An infinite time passes
+    # it and fails the second, as does every other float64 too large for int64.
+    whole = (array == np.floor(array)) & (np.abs(array) < 2.0**63)
+    if not bool(whole.all()):
+        raise ValueError(f"the {name} must be whole numbers of nanoseconds, not {float(array[~whole][0])}")
+    return array.astype(np.int64)
+
+
 def require_in_time_order(time_ns: np.ndarray) -> None:
-    """Raise an error unless the times never run backwards (equal times are allowed)."""
-    if len(time_ns) > 1 and bool((np.diff(time_ns) < 0).any()):
+    """Raise an error unless the times are whole numbers that never run backwards (equal times are allowed)."""
+    times = whole_nanoseconds(time_ns, "times")
+    if len(times) > 1 and bool((np.diff(times) < 0).any()):
         raise ValueError("the times are not in order")
 
 
@@ -100,7 +127,12 @@ def rows_between(time_ns: np.ndarray, start_ns: int, end_ns: int) -> tuple[int, 
     every row once. Each end is then found by binary search (repeated halving).
     To cut a table into many intervals, use interval_sums or last_row_before,
     which take all the edges in one call and so check the order only once.
+
+    The end may equal the start, which gives no rows. An end before the start
+    is refused: it would give a last position before the first one.
     """
+    if end_ns < start_ns:
+        raise ValueError(f"the end ({end_ns}) is before the start ({start_ns})")
     require_in_time_order(time_ns)
     # side="left" gives the position of the first row whose time is >= the instant.
     first = int(np.searchsorted(time_ns, start_ns, side="left"))
@@ -145,6 +177,8 @@ def in_force_at(time_ns: np.ndarray, values: np.ndarray, instants: np.ndarray) -
     100.5 in force at time 9 (the change stamped 9 has not happened as 9 begins)
     and 101.0 in force at time 10.
     """
+    if len(time_ns) != len(values):
+        raise ValueError(f"{len(time_ns)} times but {len(values)} values")
     row = last_row_before(time_ns, instants)
     if len(time_ns) == 0:
         return np.full(len(instants), np.nan)
@@ -152,25 +186,33 @@ def in_force_at(time_ns: np.ndarray, values: np.ndarray, instants: np.ndarray) -
 
 
 def require_increasing_edges(edges_ns: np.ndarray) -> None:
-    """Raise an error unless the edges are at least two times, each later than the one before."""
-    if len(edges_ns) < 2 or bool((np.diff(edges_ns) <= 0).any()):
+    """Raise an error unless the edges are at least two whole-number times, each later than the one before."""
+    edges = whole_nanoseconds(edges_ns, "interval edges")
+    if len(edges) < 2 or bool((np.diff(edges) <= 0).any()):
         raise ValueError("the interval edges must be at least two times in increasing order")
 
 
 def interval_sums(time_ns: np.ndarray, values: np.ndarray, edges_ns: np.ndarray) -> np.ndarray:
     """Add up `values` over the rows whose time falls in each interval [edges[i], edges[i+1]).
 
-    Each interval is added up on its own, from its own rows only. Whole numbers
-    therefore stay exact, and a value that is not known (NaN) makes the sum of
-    its own interval NaN and leaves every other interval alone.
+    Each interval is added up on its own, from its own rows only. A value that
+    is not known (NaN) therefore makes the sum of its own interval NaN and
+    leaves every other interval alone. Values stored as whole numbers are added
+    as whole numbers, with no rounding, and the sum is exact as long as it fits
+    in the 64 bits of the result. A sum beyond that (past about 9.2e18 for
+    int64) wraps round without an error. Values stored as floating-point numbers
+    are added in floating point, like any other sum of fractions.
+
+    The times and the edges must be whole numbers of nanoseconds (see
+    whole_nanoseconds).
 
     Example: rows at times [5, 7, 7, 9] with values [1, 2, 3, 4] and edges
     [5, 7, 10] give [1, 9]: the row at 5 is in the first interval, and the two
     rows at 7 and the row at 9 are in the second.
     """
-    times = np.asarray(time_ns)
+    times = whole_nanoseconds(time_ns, "times")
     amounts = np.asarray(values)
-    edges = np.asarray(edges_ns)
+    edges = whole_nanoseconds(edges_ns, "interval edges")
     require_in_time_order(times)
     require_increasing_edges(edges)
     if len(times) != len(amounts):
@@ -204,9 +246,17 @@ def time_weighted_means(
     is  sum(value x nanoseconds) / sum(nanoseconds)  over its own pieces. The
     lengths are whole numbers, so they are exact: a quantity known for a whole
     minute is reported as known for exactly 60 seconds.
+
+    The average itself is a floating-point sum, so its last digit can be
+    rounded. It is kept between the smallest and the largest value in force in
+    its interval, so the average of a quantity that does not change over an
+    interval is that quantity exactly.
+
+    The times and the edges must be whole numbers of nanoseconds (see
+    whole_nanoseconds).
     """
-    times = np.asarray(time_ns, dtype=np.int64)
-    edges = np.asarray(edges_ns, dtype=np.int64)
+    times = whole_nanoseconds(time_ns, "times").astype(np.int64, copy=False)
+    edges = whole_nanoseconds(edges_ns, "interval edges").astype(np.int64, copy=False)
     heights = np.asarray(values, dtype=float)
     require_in_time_order(times)
     require_increasing_edges(edges)
@@ -234,6 +284,12 @@ def time_weighted_means(
     # np.bincount adds up the weights of the pieces of each interval.
     ns_known = np.bincount(interval[known], weights=piece_ns[known], minlength=intervals)
     area = np.bincount(interval[known], weights=height[known] * piece_ns[known], minlength=intervals)
+    # The smallest and the largest value in force in each interval. Rounding in the sum above can
+    # carry the quotient a last digit past one of them, so the average is brought back between the two.
+    lowest = np.full(intervals, np.inf)
+    highest = np.full(intervals, -np.inf)
+    np.minimum.at(lowest, interval[known], height[known])
+    np.maximum.at(highest, interval[known], height[known])
     with np.errstate(invalid="ignore", divide="ignore"):
-        means = np.where(ns_known > 0, area / ns_known, np.nan)
+        means = np.where(ns_known > 0, np.clip(area / ns_known, lowest, highest), np.nan)
     return means, ns_known / NS

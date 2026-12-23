@@ -17,6 +17,8 @@ from ofi.session import (
     last_row_before,
     regular_hours_ns,
     regular_session_rows,
+    require_in_time_order,
+    require_increasing_edges,
     rows_between,
     time_weighted_means,
 )
@@ -68,7 +70,8 @@ def test_the_cut_follows_the_setting(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_a_cut_that_is_not_a_whole_number_of_minutes_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
     # A fraction would give edges that are not whole nanoseconds; "not a number" would pass every comparison.
-    for not_whole_minutes in (-1, 0.5, 30.0, NAN, float("inf"), "30", None):
+    # True and False are whole numbers to Python (1 and 0) but are not a number of minutes.
+    for not_whole_minutes in (-1, 0.5, 30.0, NAN, float("inf"), "30", None, True, False):
         monkeypatch.setattr(config, "SESSION_TRIM_MINUTES", not_whole_minutes)
         with pytest.raises(ValueError, match="whole number of minutes, zero or more"):
             analysis_window_ns()
@@ -87,6 +90,14 @@ def test_rows_between_includes_the_start_and_excludes_the_end() -> None:
     first, middle = rows_between(times, 0, 7), rows_between(times, 7, 9)
     last = rows_between(times, 9, 100)
     assert (first[1] - first[0]) + (middle[1] - middle[0]) + (last[1] - last[0]) == 5
+
+
+def test_rows_between_refuses_an_end_before_the_start() -> None:
+    times = np.array([5, 7, 7, 9])
+    # Without the check this would come back as (3, 1): a first row after the last one.
+    with pytest.raises(ValueError, match=r"the end \(6\) is before the start \(9\)"):
+        rows_between(times, 9, 6)
+    assert rows_between(times, 9, 9) == (3, 3)  # an end equal to the start is an empty interval, not an error
 
 
 def test_regular_session_rows_keeps_the_rows_from_the_open_up_to_the_close() -> None:
@@ -124,6 +135,16 @@ def test_in_force_at_gives_the_value_set_by_the_last_earlier_row() -> None:
     # Whole numbers come back as fractions, so that "not known" can be told apart.
     assert in_force_at(times, np.array([1, 2, 3, 4]), np.array([13])).tolist() == [4.0]
     assert np.isnan(in_force_at(np.array([], dtype=np.int64), np.array([]), np.array([3]))).all()
+
+
+def test_in_force_at_refuses_values_that_do_not_match_the_times() -> None:
+    # One value too many would be left out without a word. One too few would fail while looking a row up.
+    with pytest.raises(ValueError, match="1 times but 2 values"):
+        in_force_at(np.array([5]), np.array([1.0, 2.0]), np.array([10]))
+    with pytest.raises(ValueError, match="2 times but 1 values"):
+        in_force_at(np.array([5, 9]), np.array([1.0]), np.array([10]))
+    with pytest.raises(ValueError, match="0 times but 1 values"):
+        in_force_at(np.array([], dtype=np.int64), np.array([1.0]), np.array([10]))
 
 
 def test_interval_sums_add_up_the_rows_inside_each_interval() -> None:
@@ -178,6 +199,109 @@ def test_times_that_run_backwards_are_refused() -> None:
         last_row_before(backwards, np.array([6]))
     with pytest.raises(ValueError, match="not in order"):
         time_weighted_means(backwards, np.array([1.0, 2.0, 3.0]), np.array([0, 10]))
+
+
+def test_times_that_are_not_whole_numbers_are_refused() -> None:
+    values = np.array([1.0, 3.0])
+    edges = np.array([0, 4])
+    # A fraction: cut off, the row stamped 1.9 would be taken for a row stamped 1.
+    with pytest.raises(ValueError, match="the times must be whole numbers of nanoseconds, not 1.9"):
+        time_weighted_means(np.array([0.0, 1.9]), values, edges)
+    with pytest.raises(ValueError, match="the times must be whole numbers of nanoseconds, not 1.9"):
+        interval_sums(np.array([0.0, 1.9]), values, edges)
+    with pytest.raises(ValueError, match="the times must be whole numbers of nanoseconds, not 1.9"):
+        require_in_time_order(np.array([0.0, 1.9]))
+    # Every comparison with a time that is not known is false, so 0.5 after 1.0 would not be noticed.
+    hidden_disorder = np.array([1.0, NAN, 0.5])
+    amounts = np.array([1, 2, 4])
+    with pytest.raises(ValueError, match="the times must be whole numbers of nanoseconds, not nan"):
+        interval_sums(hidden_disorder, amounts, np.array([0, 2]))
+    with pytest.raises(ValueError, match="the times must be whole numbers of nanoseconds, not nan"):
+        time_weighted_means(hidden_disorder, amounts, np.array([0, 2]))
+    with pytest.raises(ValueError, match="the times must be whole numbers of nanoseconds, not nan"):
+        require_in_time_order(hidden_disorder)
+    # The functions that check the order through require_in_time_order refuse them too.
+    with pytest.raises(ValueError, match="the times must be whole numbers"):
+        rows_between(np.array([0.0, 1.9]), 0, 4)
+    with pytest.raises(ValueError, match="the times must be whole numbers"):
+        last_row_before(hidden_disorder, np.array([1]))
+    # Times too large for a 64-bit whole number, endless ones and things that are not numbers.
+    for bad in (np.array([0.0, 1e19]), np.array([0.0, float("inf")]), np.array(["5", "7"]), np.array([True, True])):
+        with pytest.raises(ValueError, match="the times must be whole numbers of nanoseconds"):
+            require_in_time_order(bad)
+        with pytest.raises(ValueError, match="the times must be whole numbers of nanoseconds"):
+            interval_sums(bad, values, edges)
+        with pytest.raises(ValueError, match="the times must be whole numbers of nanoseconds"):
+            time_weighted_means(bad, values, edges)
+
+
+def test_edges_that_are_not_whole_numbers_are_refused() -> None:
+    times = np.array([0, 1])
+    values = np.array([1.0, 3.0])
+    for bad_edges in ([0, 2.5], [0, NAN], [0, NAN, 4], [0, float("inf")]):
+        with pytest.raises(ValueError, match="the interval edges must be whole numbers of nanoseconds"):
+            time_weighted_means(times, values, np.array(bad_edges))
+        with pytest.raises(ValueError, match="the interval edges must be whole numbers of nanoseconds"):
+            interval_sums(times, values, np.array(bad_edges))
+        with pytest.raises(ValueError, match="the interval edges must be whole numbers of nanoseconds"):
+            require_increasing_edges(np.array(bad_edges))
+
+
+def test_whole_numbers_stored_as_fractions_are_taken_as_times() -> None:
+    # 5.0 is the whole number 5, whichever way it is stored: the answers are those of the same table in int64.
+    float_times = np.array([0.0, 1.0, 3.0])
+    whole_times = np.array([0, 1, 3], dtype=np.int64)
+    values = np.array([1.0, 3.0, 5.0])
+    require_in_time_order(float_times)
+    assert interval_sums(float_times, values, np.array([0.0, 2.0, 4.0])).tolist() == [4.0, 5.0]
+    for edges in (np.array([0.0, 2.0, 4.0]), np.array([0, 2, 4])):
+        averages, seconds = time_weighted_means(float_times, values, edges)
+        expected, expected_seconds = time_weighted_means(whole_times, values, np.array([0, 2, 4], dtype=np.int64))
+        assert averages.tolist() == expected.tolist() == [2.0, 4.0]  # (1 + 3) / 2 and (3 + 5) / 2
+        assert seconds.tolist() == expected_seconds.tolist()
+    # The order is still checked.
+    with pytest.raises(ValueError, match="not in order"):
+        require_in_time_order(np.array([1.0, 0.0]))
+    # A list with nothing in it is stored as fractions by numpy, and is a table with no rows.
+    require_in_time_order(np.array([]))
+    assert interval_sums(np.array([]), np.array([]), np.array([0, 10])).tolist() == [0.0]
+
+
+def test_the_average_of_a_quantity_that_does_not_change_is_that_quantity() -> None:
+    # value x nanoseconds is beyond 2**53 in each of these, so the products are rounded before they are
+    # added up. Divided again, the sum comes out a last digit away from the value that stood throughout.
+    averages, seconds = time_weighted_means(np.array([0]), np.array([5_182_163.0]), np.array([0, 2_010_856_567]))
+    assert averages.tolist() == [5_182_163.0]
+    assert seconds.tolist() == [2.010856567]
+    ten = 36_000 * S  # 10:00:00
+    half_hour = np.array([ten, ten + 1_800 * S], dtype=np.int64)
+    # A depth set at 09:30:00 and restated five times inside [10:00:00, 10:30:00), at these nanoseconds
+    # after 10:00:00. One case lands below the value without the correction and one above it.
+    cases = [
+        (16_224.5, [535_925_287_457, 1_152_340_795_478, 1_263_071_949_632, 1_534_075_416_987, 1_744_823_706_232]),
+        (16_987.5, [59_760_801_092, 574_861_820_151, 1_162_897_369_131, 1_196_964_725_990, 1_529_399_244_707]),
+    ]
+    for depth, restated_at in cases:
+        times = np.array([34_200 * S] + [ten + after for after in restated_at], dtype=np.int64)
+        averages, seconds = time_weighted_means(times, np.full(6, depth), half_hour)
+        assert averages.tolist() == [depth]
+        assert seconds.tolist() == [1_800.0]
+
+
+def test_an_average_stays_between_the_values_of_its_own_interval() -> None:
+    # The first interval holds 5,182,163 throughout and the second holds 2. The limits are those of each
+    # interval's own values: the 2 of the second interval must not widen the range allowed in the first.
+    end = 2_010_856_567
+    averages, _ = time_weighted_means(np.array([0, end]), np.array([5_182_163.0, 2.0]), np.array([0, end, end + S]))
+    assert averages.tolist() == [5_182_163.0, 2.0]
+    # Values that are not known take no part in the limits, and an interval with none known stays not known.
+    averages, seconds = time_weighted_means(
+        np.array([0, end, end + S]), np.array([5_182_163.0, NAN, 7.0]), np.array([0, end, end + S, end + 2 * S])
+    )
+    assert averages[0] == 5_182_163.0
+    assert math.isnan(averages[1])
+    assert averages[2] == 7.0
+    assert seconds.tolist() == [2.010856567, 0.0, 1.0]
 
 
 def test_time_weighted_mean_worked_example() -> None:
