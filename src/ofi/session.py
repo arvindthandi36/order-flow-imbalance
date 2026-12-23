@@ -44,6 +44,7 @@ needed even though its event lies outside.
 from __future__ import annotations
 
 import numpy as np
+import pandas as pd
 
 from ofi import config
 
@@ -96,6 +97,19 @@ def rows_between(time_ns: np.ndarray, start_ns: int, end_ns: int) -> tuple[int, 
     first = int(np.searchsorted(time_ns, start_ns, side="left"))
     last = int(np.searchsorted(time_ns, end_ns, side="left"))
     return first, last
+
+
+def regular_session_rows(messages: pd.DataFrame, book: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Both tables cut down to the rows stamped inside the regular session [09:30:00, 16:00:00).
+
+    LOBSTER's files hold no other rows. The tables rebuilt here also have the
+    hours before and after. Cut like this, the two days are alike: on both,
+    nothing is known before the first event of the session.
+    """
+    if len(messages) != len(book):
+        raise ValueError(f"{len(messages)} message rows but {len(book)} order book rows")
+    first, last = rows_between(messages["time_ns"].to_numpy(), *regular_hours_ns())
+    return messages.iloc[first:last], book.iloc[first:last]
 
 
 def last_row_before(time_ns: np.ndarray, instants: np.ndarray) -> np.ndarray:

@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from ofi import config
@@ -15,6 +16,7 @@ from ofi.session import (
     interval_sums,
     last_row_before,
     regular_hours_ns,
+    regular_session_rows,
     rows_between,
     time_weighted_means,
 )
@@ -85,6 +87,22 @@ def test_rows_between_includes_the_start_and_excludes_the_end() -> None:
     first, middle = rows_between(times, 0, 7), rows_between(times, 7, 9)
     last = rows_between(times, 9, 100)
     assert (first[1] - first[0]) + (middle[1] - middle[0]) + (last[1] - last[0]) == 5
+
+
+def test_regular_session_rows_keeps_the_rows_from_the_open_up_to_the_close() -> None:
+    open_ns, close_ns = regular_hours_ns()
+    # Before the open, exactly on it, inside, the last nanosecond, exactly on the close, after it.
+    times = [open_ns - 1, open_ns, open_ns + 5, close_ns - 1, close_ns, close_ns + 7]
+    messages = pd.DataFrame({"time_ns": times, "size": [10, 20, 30, 40, 50, 60]})
+    book = pd.DataFrame({"bid_price_1": [1, 2, 3, 4, 5, 6]})
+    inside_messages, inside_book = regular_session_rows(messages, book)
+    assert inside_messages["size"].tolist() == [20, 30, 40]  # the open is in, the close is out
+    assert inside_book["bid_price_1"].tolist() == [2, 3, 4]  # the same rows of the other table
+    # A table that lies wholly inside the session, as LOBSTER's do, comes back whole.
+    whole_messages, whole_book = regular_session_rows(messages.iloc[1:4], book.iloc[1:4])
+    assert (len(whole_messages), len(whole_book)) == (3, 3)
+    with pytest.raises(ValueError, match="6 message rows but 5 order book rows"):
+        regular_session_rows(messages, book.iloc[:5])
 
 
 def test_last_row_before_finds_the_book_in_force_as_an_instant_begins() -> None:
