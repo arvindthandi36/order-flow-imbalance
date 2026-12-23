@@ -407,3 +407,8 @@ templates and the saved results produce.
   https://php.lobsterdata.com/info/DataSamples.php
 * W. Newey and K. West (1987). A Simple, Positive Semi-definite, Heteroskedasticity and Autocorrelation
   Consistent Covariance Matrix. *Econometrica* 55(3), 703-708.
+
+## Licence
+
+The code is released under the MIT licence (see `LICENSE`). The market data is not part of this repository and
+remains subject to the terms of Nasdaq and LOBSTER.
