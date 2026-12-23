@@ -70,15 +70,24 @@ def importable(source: Path) -> Iterator[None]:
         sys.dont_write_bytecode = before
 
 
-def commit_of(folder: Path) -> str | None:
-    """The commit QuantLab's folder is at, or None if git cannot say."""
+def git_says(folder: Path, *words: str) -> str | None:
+    """What `git <words>` prints in `folder`, or None if git cannot say."""
     try:
-        done = subprocess.run(
-            ["git", "-C", str(folder), "rev-parse", "HEAD"], capture_output=True, text=True, check=True
-        )
+        done = subprocess.run(["git", "-C", str(folder), *words], capture_output=True, text=True, check=True)
     except (OSError, subprocess.CalledProcessError):
         return None
     return done.stdout.strip()
+
+
+def commit_of(folder: Path) -> str | None:
+    """The commit QuantLab's folder is at, or None if git cannot say."""
+    return git_says(folder, "rev-parse", "HEAD")
+
+
+def files_as_committed(folder: Path) -> bool | None:
+    """True if no tracked file in the folder differs from the commit, so that the commit names the code run."""
+    changed = git_says(folder, "status", "--porcelain", "--untracked-files=no")
+    return None if changed is None else changed == ""
 
 
 def best_quotes(book: Any) -> tuple[int, int, int, int] | None:
@@ -176,6 +185,8 @@ def describe(session: Any) -> dict[str, Any]:
         "events": len(session.events),
         "events_by_kind": dict(sorted(Counter(record.event.kind.value for record in session.events).items())),
         "orders_submitted": len(orders),
+        # An order with a price is a limit order; one without is a market order, which never rests in the book.
+        "limit_orders_submitted": sum(getattr(record.order, "price_ticks", None) is not None for record in orders),
         "orders_per_second": len(orders) / (duration_us / MICROSECONDS),
         "trades": sum(len(record.report.trades) for record in orders if record.report is not None),
         "states_with_bid_and_ask": int(two_sided.sum()),
@@ -197,6 +208,7 @@ def run() -> dict[str, Any]:
     summary: dict[str, Any] = {
         "quantlab": {
             "commit": commit_of(folder),
+            "files_as_committed": files_as_committed(folder),
             "simulator_version": session.simulator_version,
             "settings": "the defaults of quantlab.market.config.SimulationConfig",
             "default_settings": {
