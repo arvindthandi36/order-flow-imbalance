@@ -134,7 +134,7 @@ def depth_panels(summary: dict[str, Any]) -> list[dict[str, Any]]:
                 "stock_slope": [stocks[t]["windows"][length]["same_window"]["slope_ticks_per_share"] for t in stocks],
                 "half_hour_depth": [depth for depth, _ in half_hours],
                 "half_hour_slope": [slope for _, slope in half_hours],
-                "law": summary["days"][day]["depth_relation"]["across_half_hours_of_all_stocks"],
+                "law": summary["days"][day]["depth_relation"]["across_stocks"],
             }
         )
     return panels
@@ -154,7 +154,7 @@ def draw_depth(panels: list[dict[str, Any]]) -> Figure:
                          zorder=2)
             law = panel["law"]
             if "lam" in law:
-                ends = np.array([min(panel["half_hour_depth"]), max(panel["half_hour_depth"])])
+                ends = np.array([min(panel["stock_depth"]), max(panel["stock_depth"])])
                 axis.plot(ends, law["c"] / ends ** law["lam"], color=SECOND_INK, linewidth=1.5, dashes=(4, 2.7),
                           zorder=3)
                 low, high = law["lam_interval_95"]
@@ -179,7 +179,7 @@ def draw_depth(panels: list[dict[str, Any]]) -> Figure:
         figure.suptitle("The deeper the book, the less an imbalance moves the price", x=0.012, y=0.995, ha="left",
                         va="top", fontsize=13, fontweight="bold")
         figure.text(0.012, 0.945, "Blue: each stock over the hours kept. Grey: each half hour of each stock. "
-                    "Dashed: the law fitted through the half hours. Both scales are logarithmic.",
+                    "Dashed: the law fitted through the five stocks. Both scales are logarithmic.",
                     ha="left", va="top", color=SECOND_INK)
         figure.subplots_adjust(left=0.085, right=0.98, top=0.82, bottom=0.12, wspace=0.06)
     return figure
