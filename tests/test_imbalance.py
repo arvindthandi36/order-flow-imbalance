@@ -269,6 +269,10 @@ def test_run_writes_the_window_tables_and_the_summary(short_session: Path) -> No
         "rows": 4,
         "rows_that_change_the_best_quotes": 4,
         "sum_of_imbalance_shares": 200 + 300 - 150 - 700,
+        "sum_of_absolute_imbalance_shares": 200 + 300 + 150 + 700,
+        # Only event 1 (+200) leaves both best prices where they were: event 2 moves the ask up,
+        # event 3 moves it down and event 4 moves the bid down.
+        "share_of_absolute_imbalance_at_unchanged_prices": 200 / 1350,
         "sum_of_imbalance_by_row_shares": 200 + 300 - 150 - 700,
         "rows_where_the_two_measures_differ": 0,
         "messages_where_the_two_measures_differ": 0,
@@ -371,6 +375,10 @@ def test_the_summary_counts_replaced_orders_by_row_and_by_message(short_session:
         # State by state: +100, +150, -250, -180 and +120 are not 0.
         "rows_that_change_the_best_quotes": 5,
         "sum_of_imbalance_shares": 100 + 0 + 150 + 0 - 250 + 0 - 180 + 120,  # -60
+        "sum_of_absolute_imbalance_shares": 100 + 150 + 250 + 180 + 120,  # 800
+        # Messages 3 (+100) and 4 (+150) change sizes at prices that stay where they were. Message 6
+        # (-250) and message 7 (-180) move the best ask, and message 8 (+120) the best bid.
+        "share_of_absolute_imbalance_at_unchanged_prices": (100 + 150) / 800,  # 0.3125
         "sum_of_imbalance_by_row_shares": 100 - 100 + 250 + 0 - 250 + 250 - 180 + 120,  # 190
         # Both rows of message 4 (-100 against 0, +250 against +150) and the first row of message 7
         # (+250 against 0). Its second row has -180 either way.
@@ -479,6 +487,9 @@ def test_a_row_at_the_start_of_the_hours_kept_is_inside_and_one_at_the_end_is_no
         "rows": 1,  # the row at 10:01:00 only
         "rows_that_change_the_best_quotes": 1,
         "sum_of_imbalance_shares": 200,
+        "sum_of_absolute_imbalance_shares": 200,
+        # The one message kept moves the best bid from 100.00 (after message 1) to 100.01.
+        "share_of_absolute_imbalance_at_unchanged_prices": 0.0,
         "sum_of_imbalance_by_row_shares": 200,
         "rows_where_the_two_measures_differ": 0,
         # The replaced order has -500 + 200 row by row and +200 state by state. It is counted by
@@ -531,3 +542,74 @@ def test_the_line_main_prints_for_a_stock(short_session: Path, capsys: pytest.Ca
         "no price change in 9, the two measures differ in 1",
         f"written to {imbalance.summary_path()}",
     ]
+
+
+def test_a_size_change_at_an_unchanged_price_does_not_move_a_best_price() -> None:
+    # 500 -> 700 at the bid, then 300 -> 120 at the ask. Neither price moves.
+    states = [(1_000_000, 500, 1_000_100, 300), (1_000_000, 700, 1_000_100, 300), (1_000_000, 700, 1_000_100, 120)]
+    assert imbalance.moves_a_best_price(messages_at([1, 2, 3]), book_of(states)).tolist() == [False, False, False]
+
+
+def test_a_change_of_the_best_bid_price_moves_a_best_price() -> None:
+    # The bid rises from 100.00 to 100.01 with the same size, then falls back. The ask stays.
+    states = [(1_000_000, 500, 1_000_300, 300), (1_000_100, 500, 1_000_300, 300), (1_000_000, 500, 1_000_300, 300)]
+    assert imbalance.moves_a_best_price(messages_at([1, 2, 3]), book_of(states)).tolist() == [False, True, True]
+
+
+def test_a_change_of_the_best_ask_price_moves_a_best_price() -> None:
+    # The ask falls from 100.03 to 100.02 with the same size, then rises back. The bid stays.
+    states = [(1_000_000, 500, 1_000_300, 300), (1_000_000, 500, 1_000_200, 300), (1_000_000, 500, 1_000_300, 300)]
+    assert imbalance.moves_a_best_price(messages_at([1, 2, 3]), book_of(states)).tolist() == [False, True, True]
+
+
+def test_the_first_row_moves_no_best_price_for_it_has_no_book_before_it() -> None:
+    assert imbalance.moves_a_best_price(messages_at([1]), book_of(EXAMPLE[:1])).tolist() == [False]
+    assert imbalance.moves_a_best_price(messages_at([]), book_of([])).tolist() == []
+    # The worked example: event 1 changes a size, events 2 to 5 each move the ask or the bid.
+    moved = imbalance.moves_a_best_price(messages_at([1, 2, 3, 4, 5, 6]), book_of(EXAMPLE))
+    assert moved.tolist() == [False, False, True, True, True, True]
+
+
+def test_a_replaced_order_moves_a_best_price_only_if_the_book_after_both_rows_has_another() -> None:
+    # The only order at the best bid, 500 at 100.00, is replaced by 350 at the same price: its first
+    # row takes the bid down to 99.99, its second puts it back at 100.00. Then the ask falls.
+    states = [
+        (1_000_000, 500, 1_000_300, 300),
+        (999_900, 400, 1_000_300, 300),
+        (1_000_000, 350, 1_000_300, 300),
+        (1_000_000, 350, 1_000_200, 80),
+    ]
+    messages = messages_at([1, 2, 2, 3], numbers=[10, 11, 11, 12])
+    # After message 11 the bid is at 100.00, as after message 10: no best price is another.
+    assert imbalance.moves_a_best_price(messages, book_of(states)).tolist() == [False, False, False, True]
+    # Taken row by row (no message numbers) both rows of the replacement would count as moving the bid.
+    rows = imbalance.moves_a_best_price(messages_at([1, 2, 2, 3]), book_of(states))
+    assert rows.tolist() == [False, True, True, True]
+
+
+def test_the_first_row_of_a_replaced_order_never_counts_as_moving_a_best_price() -> None:
+    # 500 at 100.00 is replaced by 200 at 100.01: the bid is 99.99 half-way and 100.01 after.
+    states = [(1_000_000, 500, 1_000_500, 300), (999_900, 400, 1_000_500, 300), (1_000_100, 200, 1_000_500, 300)]
+    messages = messages_at([1, 2, 2], numbers=[10, 11, 11])
+    assert imbalance.moves_a_best_price(messages, book_of(states)).tolist() == [False, False, True]
+    # The session with three replaced orders: messages 2, 6, 7 and 8 move a best price.
+    moved = imbalance.moves_a_best_price(*replaced_orders_session())
+    assert np.flatnonzero(moved).tolist() == [2, 7, 9, 10]
+
+
+def test_the_share_at_unchanged_prices_is_not_given_when_nothing_in_the_hours_kept_has_imbalance(
+    short_session: Path,
+) -> None:
+    # The hours kept are [10:01:00, 10:03:00). The one row inside them is an order far from the
+    # best quotes, which changes nothing; the size at the bid changes only in the last minute.
+    states = [
+        (1_000_000, 500, 1_000_500, 300),  # 10:00:30  the first state
+        (1_000_000, 500, 1_000_500, 300),  # 10:01:30  nothing at the best quotes changes: 0
+        (1_000_000, 560, 1_000_500, 300),  # 10:03:10  +60, outside the hours kept
+    ]
+    save_tables(messages_at([30, 90, 190], numbers=[1, 2, 3]), book_of(states), "2019-03-27", "TEST")
+    kept = imbalance.run()["days"]["2019-03-27"]["TEST"]["in_analysis_window"]
+    assert kept["rows"] == 1 and kept["rows_that_change_the_best_quotes"] == 0
+    assert kept["sum_of_absolute_imbalance_shares"] == 0
+    assert kept["share_of_absolute_imbalance_at_unchanged_prices"] is None  # 0 / 0 is not a share
+    assert json.loads(imbalance.summary_path().read_text())["days"]["2019-03-27"]["TEST"]["in_analysis_window"] == kept

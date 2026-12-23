@@ -190,6 +190,22 @@ def message_totals(messages: pd.DataFrame, values: np.ndarray) -> np.ndarray:
     return totals
 
 
+def moves_a_best_price(messages: pd.DataFrame, book: pd.DataFrame) -> np.ndarray:
+    """True for the rows that end a message after which the best bid or the best ask price is another.
+
+    The comparison is with the book after the message before. The first row
+    has nothing before it and is False, as are rows that do not end a message.
+    """
+    ends = ends_a_message(messages)
+    bid = book["bid_price_1"].to_numpy()[ends]
+    ask = book["ask_price_1"].to_numpy()[ends]
+    moved = np.zeros(len(bid), dtype=bool)
+    moved[1:] = (bid[1:] != bid[:-1]) | (ask[1:] != ask[:-1])
+    result = np.zeros(len(messages), dtype=bool)
+    result[ends] = moved
+    return result
+
+
 def window_edges(seconds: int) -> np.ndarray:
     """The start of every window of the regular session, and the session's end, in nanoseconds."""
     open_ns, close_ns = regular_hours_ns()
@@ -268,6 +284,8 @@ def run() -> dict[str, Any]:
             kept = (time_ns >= start_ns) & (time_ns < end_ns)
             by_state = imbalance_by_state(messages, book)
             by_row = imbalance_by_row(book)
+            size = np.abs(by_state[kept])
+            still = ~moves_a_best_price(messages, book)[kept]
             report: dict[str, Any] = {
                 "rows_in_regular_session": int(len(messages)),
                 "rows_that_do_not_end_a_message": int((~ends_a_message(messages)).sum()),
@@ -275,6 +293,12 @@ def run() -> dict[str, Any]:
                     "rows": int(kept.sum()),
                     "rows_that_change_the_best_quotes": int((by_state[kept] != 0).sum()),
                     "sum_of_imbalance_shares": int(by_state[kept].sum()),
+                    # Of the sum of |e_n|, the part from events that leave both best prices where they were:
+                    # sizes changing at an unchanged price, which move no mid price when they happen.
+                    "sum_of_absolute_imbalance_shares": int(size.sum()),
+                    "share_of_absolute_imbalance_at_unchanged_prices": (
+                        float(size[still].sum() / size.sum()) if size.sum() else None
+                    ),
                     "sum_of_imbalance_by_row_shares": int(by_row[kept].sum()),
                     "rows_where_the_two_measures_differ": int((by_state[kept] != by_row[kept]).sum()),
                     # A message is counted by the time of its last row, which carries its by-state value.
