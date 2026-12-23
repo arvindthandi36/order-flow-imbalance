@@ -176,10 +176,14 @@ def test_unknown_values_and_zero_bases_give_no_ratio() -> None:
 
 
 def test_run_writes_the_table_the_summary_and_the_figure(short_session: Path) -> None:
+    # The first day's table has a row from before the open (09:59:30), as the tables rebuilt here
+    # do. The second day's begins after the open, as LOBSTER's do. The row from before the open is
+    # not used, so the two days are measured alike and come out the same.
     save_tables(*tables(DAY), "2019-03-27", "TEST")
     save_tables(*tables(DAY[1:]), "2012-06-21", "TEST")
 
     summary = profile.run()
+    assert summary["days"]["2019-03-27"] == summary["days"]["2012-06-21"]
 
     assert summary["regular_hours"] == ["10:00:00.000000000", "10:04:00.000000000"]
     assert summary["periods"] == {
@@ -193,8 +197,11 @@ def test_run_writes_the_table_the_summary_and_the_figure(short_session: Path) ->
     assert first_day["median_across_stocks_relative_to_kept"] == {
         name: first_day["stocks"]["TEST"]["relative_to_kept"][name] for name in ("first_part", "last_part")
     }
-    second_day = summary["days"]["2012-06-21"]
-    medians = second_day["median_across_stocks_relative_to_kept"]
+    # Nothing is known before the first event of the session, at 10:00:15: the first minute is
+    # quoted for 45 s, and its change in the mid price is missing.
+    assert first_day["stocks"]["TEST"]["first_part"]["seconds_quoted"] == 45.0
+    assert first_day["stocks"]["TEST"]["first_part"]["minutes_with_mid_change_known"] == 0
+    medians = first_day["median_across_stocks_relative_to_kept"]
     assert medians["first_part"]["abs_mid_change_ticks_per_minute"] is None  # not known for the only stock
     # The figure works in ten-minute steps, so this four-minute session is a single step, with no value of zero.
     assert summary["figure"] == {"file": "session_profile.png", "step_minutes": 10, "values_of_zero_not_drawn": 0}
@@ -207,9 +214,12 @@ def test_run_writes_the_table_the_summary_and_the_figure(short_session: Path) ->
     ]  # fmt: skip
     assert table["day"].tolist() == ["2019-03-27"] * 4 + ["2012-06-21"] * 4
     assert table["minute"].tolist() == ["10:00", "10:01", "10:02", "10:03"] * 2
-    assert table["spread_ticks"].tolist()[:4] == pytest.approx([1.25, 1.75, 2.0, 5 / 3])
+    assert table["seconds_quoted"].tolist() == [45.0, 60.0, 60.0, 30.0] * 2
+    assert table["spread_ticks"].tolist() == pytest.approx([1.0, 1.75, 2.0, 5 / 3] * 2)
     assert table["shares_executed"].tolist() == [0, 100, 40, 0] * 2
-    assert math.isnan(table["mid_change_ticks"][4])  # written as an empty field
+    assert math.isnan(table["mid_change_ticks"][0])  # written as an empty field, on both days
+    assert math.isnan(table["mid_change_ticks"][4])
+    assert table["mid_change_ticks"].tolist()[1:4] == [0.5, 0.0, 0.5]
     # The summary on disk is what run() returned, and the figure is a PNG image.
     assert json.loads((short_session / "results" / "session_profile.json").read_text()) == summary
     assert (short_session / "figures" / "session_profile.png").read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"

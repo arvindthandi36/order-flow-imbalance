@@ -25,10 +25,14 @@ It writes
                                  hour) and each half hour relative to the hours kept
   figures/session_profile.png    the picture (ofi.plots)
 
-Both days are measured by the same code, from tables in the same layout. On
-21 June 2012 nothing is known before the first row of LOBSTER's file, a few
-milliseconds after 09:30:00, so the first minute's change in the mid price is
-missing there.
+Both days are measured by the same code, from the rows of the regular session
+only. LOBSTER's files hold no others. The tables rebuilt here do, but the
+quote standing at 09:30:00 on that day was set before the open, in pre-market
+trading, and using it would measure the two days differently. So on both days
+nothing is known before the first event of the session, shortly after
+09:30:00, and the first minute's change in the mid price is missing. The
+average move in the first half hour therefore rests on 29 minutes on both days
+(minutes_with_mid_change_known in the summary).
 """
 
 from __future__ import annotations
@@ -45,7 +49,16 @@ from ofi.days import load_tables, trades_with_displayed_orders
 from ofi.files import write_json
 from ofi.plots import session_profile_figure
 from ofi.quotes import depth_at_best, mid_ticks, spread_ticks
-from ofi.session import NS, analysis_window_ns, clock, in_force_at, interval_sums, regular_hours_ns, time_weighted_means
+from ofi.session import (
+    NS,
+    analysis_window_ns,
+    clock,
+    in_force_at,
+    interval_sums,
+    regular_hours_ns,
+    regular_session_rows,
+    time_weighted_means,
+)
 
 MINUTE_NS: int = 60 * NS
 
@@ -179,7 +192,8 @@ def run() -> dict[str, Any]:
     for day in config.DAYS:
         stocks: dict[str, Any] = {}
         for ticker in config.TICKERS:
-            messages, book = load_tables(day, ticker, levels=1)
+            # Only the rows of the regular session, so that both days start from nothing known.
+            messages, book = regular_session_rows(*load_tables(day, ticker, levels=1))
             minutes = interval_profile(messages, book, edges)
             stocks[ticker] = period_summary(messages, book, minutes)
             minutes.insert(0, "minute", [clock(start)[:5] for start in minutes["start_ns"]])
