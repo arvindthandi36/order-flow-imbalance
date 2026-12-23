@@ -56,11 +56,11 @@ def depth_at_best(book: pd.DataFrame) -> np.ndarray:
     return np.where(two_sided(book), total / 2, np.nan)
 
 
-def off_tick(book: pd.DataFrame) -> np.ndarray:
-    """True for the rows whose best bid or best ask is not a whole number of ticks."""
+def off_tick(book: pd.DataFrame, tick: int) -> np.ndarray:
+    """True for the rows whose best bid or best ask is not a whole number of ticks of `tick` price units."""
     bid = book["bid_price_1"].to_numpy()
     ask = book["ask_price_1"].to_numpy()
-    bid_off = (bid != EMPTY_BID_PRICE) & (bid % config.TICK != 0)
-    ask_off = (ask != EMPTY_ASK_PRICE) & (ask % config.TICK != 0)
+    bid_off = (bid != EMPTY_BID_PRICE) & (bid % tick != 0)
+    ask_off = (ask != EMPTY_ASK_PRICE) & (ask % tick != 0)
     result: np.ndarray = bid_off | ask_off
     return result

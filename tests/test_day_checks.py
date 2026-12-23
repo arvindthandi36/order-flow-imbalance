@@ -156,11 +156,53 @@ def test_counts_are_added_up_over_the_stocks(two_days: Path, monkeypatch: pytest
     assert second["regular_hours"]["checks"]["rows"] == 28
 
 
-def test_separate_processes_use_the_settings_in_force(two_days: Path) -> None:
+def test_separate_processes_use_the_settings_in_force(two_days: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # With more than one worker each table is checked by a new process, which starts from the
-    # settings written in ofi/config.py: the real folders and a session from 09:30 to 16:00.
-    # It must use the ones in force here: the temporary folders and the eight-minute session.
+    # settings written in ofi/config.py: the real folders, a session from 09:30 to 16:00 and a
+    # tick of one cent. It must use the ones in force here: the temporary folders, the
+    # eight-minute session and a tick of half a cent.
+    monkeypatch.setattr(config, "TICK", 50)
+    # On the first day the best bid now stands at 10.005 in rows 8 and 9: on the tick as set here,
+    # off the tick as written in ofi/config.py.
+    messages, book = spaced(SOUND)
+    messages.loc[[8, 10], "price"] = 100_050  # the order that joins in row 8 and is deleted in row 10
+    book.loc[[8, 9], "bid_price_1"] = 100_050
+    save_tables(messages, book, "2019-03-27", "TEST")
+
     one_process = day_checks.run(workers=1)
+    checks = one_process["days"]["2019-03-27"]["stocks"]["TEST"]
+    assert checks["regular_hours"]["checks"]["rows_with_best_quote_off_the_tick"] == 0
+    assert checks["regular_hours"]["checks"]["rows_not_explained_by_their_event"] == 0
+    assert checks["analysis_window"]["checks"]["rows"] == 8
     assert day_checks.run(workers=2) == one_process
     assert day_checks.run() == one_process
-    assert one_process["days"]["2019-03-27"]["stocks"]["TEST"]["analysis_window"]["checks"]["rows"] == 8
+    # With a tick of one cent the two rows are counted, by one process and by several alike.
+    monkeypatch.setattr(config, "TICK", 100)
+    one_cent = day_checks.run(workers=2)
+    assert one_cent["days"]["2019-03-27"]["stocks"]["TEST"]["regular_hours"]["checks"][
+        "rows_with_best_quote_off_the_tick"
+    ] == 2
+    assert day_checks.run(workers=1) == one_cent
+
+
+def test_main_prints_one_line_for_each_stretch_of_each_day(two_days: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    day_checks.main()
+    printed = capsys.readouterr().out.splitlines()
+    assert printed[0].startswith("both days checked in ")
+    assert printed[1] == "2019-03-27: order books rebuilt in this repository from Nasdaq's TotalView-ITCH file"
+    # Regular hours hold rows 0 to 15. Rows 4 and 9 are orders that join out of sight, and row 6 is the execution.
+    assert printed[2] == (
+        "  regular_hours: 16 rows, of which 2 are order events that change no visible level; "
+        "executions at the best price 1 of the 1 that can be compared (0 more are the first row of a table); "
+        "rows not explained by their event 0; crossed 0; locked 0; best quote off the tick 0"
+    )
+    assert printed[3].startswith("  analysis_window: 8 rows, of which 2 are order events that change no visible level")
+    assert printed[4] == "2012-06-21: order books rebuilt by LOBSTER, read from its free sample files"
+    assert printed[5].startswith("  regular_hours: 14 rows, of which 2 are order events that change no visible level")
+    # The execution of that day falls before the analysis window, which holds one order out of sight.
+    assert printed[6].startswith(
+        "  analysis_window: 8 rows, of which 1 are order events that change no visible level; "
+        "executions at the best price 0 of the 0 that can be compared"
+    )
+    assert printed[7].startswith("written to ") and printed[7].endswith("day_checks.json")
+    assert len(printed) == 8

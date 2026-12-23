@@ -54,4 +54,6 @@ def test_off_tick_finds_quotes_that_are_not_on_a_whole_cent() -> None:
         (NO_ASK, 0, 100_000, 500),  # an empty side is not a quote off the cent
         (100_100, 300, NO_BID, 0),
     )
-    assert off_tick(book).tolist() == [False, True, True, False, False]
+    assert off_tick(book, tick=100).tolist() == [False, True, True, False, False]
+    # With a tick of half a cent, 10.015 is on the tick and 10.0001 still is not.
+    assert off_tick(book, tick=50).tolist() == [False, False, True, False, False]

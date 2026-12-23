@@ -425,7 +425,7 @@ def _explained(
 
 
 def check_rows(
-    messages: pd.DataFrame, book: pd.DataFrame, start_ns: int, end_ns: int, not_explained: np.ndarray
+    messages: pd.DataFrame, book: pd.DataFrame, start_ns: int, end_ns: int, not_explained: np.ndarray, tick: int
 ) -> dict[str, int]:
     """The checks that every day's tables can be put through, counted over [start_ns, end_ns).
 
@@ -434,6 +434,7 @@ def check_rows(
     of rows (events). `not_explained` is the result of rows_not_explained for
     the whole table: it is the slow part, so it is worked out once and passed
     in, and this function can then be called for several stretches of the day.
+    `tick` is the smallest price step, in price units.
     """
     if not len(messages) == len(book) == len(not_explained):
         raise ValueError(
@@ -496,7 +497,7 @@ def check_rows(
         checks[f"rows_without_level_{wanted}"] = int((missing & inside).sum())
 
     # The best bid and ask sit on whole ticks.
-    checks["rows_with_best_quote_off_the_tick"] = int((off_tick(book) & inside).sum())
+    checks["rows_with_best_quote_off_the_tick"] = int((off_tick(book, tick) & inside).sum())
 
     # Each row's book is the previous row's book changed by exactly that row's event.
     checks["rows_not_explained_by_their_event"] = int((not_explained & inside).sum())

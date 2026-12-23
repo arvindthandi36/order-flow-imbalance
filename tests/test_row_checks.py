@@ -181,11 +181,16 @@ def test_row_by_row_refuses_tables_of_different_lengths() -> None:
 
 
 def checks_between(
-    messages: pd.DataFrame, book: pd.DataFrame, first_second: int, end_second: int, not_explained: list[bool] | None
+    messages: pd.DataFrame,
+    book: pd.DataFrame,
+    first_second: int,
+    end_second: int,
+    not_explained: list[bool] | None,
+    tick: int = 100,  # one cent
 ) -> dict[str, int]:
     flags = np.zeros(len(messages), dtype=bool) if not_explained is None else np.array(not_explained)
     return check_rows(
-        messages, book, TEN_O_CLOCK + first_second * SECOND, TEN_O_CLOCK + end_second * SECOND, flags
+        messages, book, TEN_O_CLOCK + first_second * SECOND, TEN_O_CLOCK + end_second * SECOND, flags, tick
     )
 
 
@@ -264,6 +269,8 @@ def test_crossed_locked_and_off_tick_rows_are_counted() -> None:
     assert checks["rows_with_best_quote_off_the_tick"] == 2
     assert checks["rows_with_bad_sizes"] == 1
     assert checks["rows_without_level_1"] == 0
+    # With a tick of half a cent, 10.015 is on the tick and 10.0001 is not.
+    assert checks_between(messages, book, 0, 7, None, tick=50)["rows_with_best_quote_off_the_tick"] == 1
     # The same faults outside the stretch are not counted.
     outside = checks_between(messages, book, 0, 1, None)
     assert (outside["rows"], outside["rows_crossed"], outside["rows_locked"]) == (1, 0, 0)
@@ -377,6 +384,6 @@ def test_the_checks_refuse_tables_of_different_lengths() -> None:
     messages, book = tables(SOUND)
     flags = np.zeros(17, dtype=bool)
     with pytest.raises(ValueError, match="16 message rows, 17 order book rows, 17 row-by-row results"):
-        check_rows(messages.iloc[:16], book, 0, 1, flags)
+        check_rows(messages.iloc[:16], book, 0, 1, flags, 100)
     with pytest.raises(ValueError, match="17 message rows, 17 order book rows, 3 row-by-row results"):
-        check_rows(messages, book, 0, 1, flags[:3])
+        check_rows(messages, book, 0, 1, flags[:3], 100)

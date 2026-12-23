@@ -70,6 +70,7 @@ class DayJob:
     book_path: Path
     starts_empty: bool  # is the book before the first row known to be empty?
     stretches: tuple[tuple[str, int, int], ...]  # name, start and end in nanoseconds
+    tick: int  # the smallest price step, in price units
 
 
 def day_job(day: str, ticker: str) -> DayJob:
@@ -82,6 +83,7 @@ def day_job(day: str, ticker: str) -> DayJob:
         book_path=book_path,
         starts_empty=STARTS_EMPTY[day],
         stretches=tuple((name, start, end) for name, (start, end) in stretches().items()),
+        tick=config.TICK,
     )
 
 
@@ -100,7 +102,7 @@ def check_stock(job: DayJob) -> dict[str, Any]:
     for name, start_ns, end_ns in job.stretches:
         inside = (time_ns >= start_ns) & (time_ns < end_ns)
         result[name] = {
-            "checks": check_rows(messages, book, start_ns, end_ns, not_explained),
+            "checks": check_rows(messages, book, start_ns, end_ns, not_explained, job.tick),
             "events_by_type": events_by_type(messages[inside]),
         }
     return result
