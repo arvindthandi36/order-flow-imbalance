@@ -72,5 +72,1069 @@
         "reason": "fewer than 30 windows have both numbers"
       }
     }
+  },
+  "study": {
+    "source": {
+      "registration_file": "docs/learning/phase_05/evaluation/registration.json",
+      "design_digest": "8dd7d34f3f2185046f1b3003d1473f7b0e899c1d257a772849d695a58acfb463",
+      "seeds": {
+        "pool": "evaluation",
+        "root": 20260911,
+        "runs": 1000,
+        "start": 0
+      }
+    },
+    "session_seconds": 30,
+    "policies": {
+      "fixed": {
+        "sessions": 1000,
+        "seconds_in_all": 30000.0,
+        "events": 139114,
+        "limit_orders_per_second": 3.4584,
+        "market_orders_per_second": 0.5990666666666666,
+        "orders_per_second_by_sender": {
+          "informed_arrival": 0.5614,
+          "liquidity_arrival": 0.5990666666666666,
+          "market_maker": 1.894,
+          "noise_arrival": 1.003
+        },
+        "trades": 48961,
+        "share_of_time_with_bid_and_ask": 0.8511447000666666,
+        "average_depth_shares": 2.5880396779311408,
+        "average_spread_ticks": 2.784991672956432,
+        "windows": {
+          "10s": {
+            "rule_of_the_real_data": {
+              "windows_with_imbalance_defined": 447,
+              "windows_with_price_change_defined": 1282,
+              "windows_with_both": 447,
+              "fitted": true,
+              "slope_ticks_per_share": 0.2047641133759131,
+              "intercept_ticks": -0.1412209587571251,
+              "r_squared": 0.6220469102821681,
+              "whole_windows_in_all_sessions": 3000,
+              "windows": 447,
+              "intercept_interval_95": [
+                -0.3197439660005711,
+                0.03730204848632088
+              ],
+              "slope_standard_error": 0.008382186665828366,
+              "slope_interval_95": [
+                0.18833532939919762,
+                0.2211928973526286
+              ],
+              "slope_over_standard_error": 24.428484062598404,
+              "newey_west_lags": 5,
+              "slope_standard_error_with_more_lags": {
+                "15": 0.008210996371726703,
+                "30": 0.007980932358316584
+              },
+              "slope_interval_95_bootstrap": [
+                0.18927067344983436,
+                0.22201992170605844
+              ],
+              "largest_share_of_imbalance_spread_in_one_window": 0.024290253081445865,
+              "r_squared_interval_95": [
+                0.5711841733114248,
+                0.6764011383141576
+              ],
+              "bootstrap_block_windows": 30,
+              "price_change_standard_deviation_ticks": 2.7619839048661126,
+              "slope_times_average_depth": 0.5299376500332538
+            },
+            "empty_side_counted_as_no_shares": {
+              "windows_with_imbalance_defined": 3000,
+              "windows_with_price_change_defined": 1282,
+              "windows_with_both": 1282,
+              "fitted": true,
+              "slope_ticks_per_share": 0.2753000019928092,
+              "intercept_ticks": -0.07954953512904728,
+              "r_squared": 0.5857640941397991,
+              "whole_windows_in_all_sessions": 3000,
+              "windows": 1282,
+              "intercept_interval_95": [
+                -0.20900951388782926,
+                0.04991044362973471
+              ],
+              "slope_standard_error": 0.006691605564349004,
+              "slope_interval_95": [
+                0.2621846960879373,
+                0.28841530789768105
+              ],
+              "slope_over_standard_error": 41.14109825294101,
+              "newey_west_lags": 7,
+              "slope_standard_error_with_more_lags": {
+                "15": 0.006608637481467365,
+                "30": 0.006758854364196347
+              },
+              "slope_interval_95_bootstrap": [
+                0.26214687888442323,
+                0.2883099281452991
+              ],
+              "largest_share_of_imbalance_spread_in_one_window": 0.008271606341476815,
+              "r_squared_interval_95": [
+                0.5489457983283018,
+                0.62179791346411
+              ],
+              "bootstrap_block_windows": 30,
+              "price_change_standard_deviation_ticks": 3.914076054367537,
+              "slope_times_average_depth": 0.7124873284919123
+            }
+          },
+          "1s": {
+            "rule_of_the_real_data": {
+              "windows_with_imbalance_defined": 18451,
+              "windows_with_price_change_defined": 19066,
+              "windows_with_both": 18451,
+              "fitted": true,
+              "slope_ticks_per_share": 0.2423104499555873,
+              "intercept_ticks": -0.006686048769378849,
+              "r_squared": 0.46608677217789485,
+              "whole_windows_in_all_sessions": 30000,
+              "windows": 18451,
+              "intercept_interval_95": [
+                -0.01611498889177338,
+                0.0027428913530156834
+              ],
+              "slope_standard_error": 0.00281432395310092,
+              "slope_interval_95": [
+                0.2367944763666811,
+                0.24782642354449347
+              ],
+              "slope_over_standard_error": 86.09899002160047,
+              "newey_west_lags": 12,
+              "slope_standard_error_with_more_lags": {
+                "15": 0.002821327929528796,
+                "30": 0.0028111065811095874
+              },
+              "slope_interval_95_bootstrap": [
+                0.23659874051083296,
+                0.2481936776867704
+              ],
+              "largest_share_of_imbalance_spread_in_one_window": 0.0010908074892368837,
+              "r_squared_interval_95": [
+                0.45472780449327055,
+                0.4774487331667515
+              ],
+              "bootstrap_block_windows": 300,
+              "price_change_standard_deviation_ticks": 1.117882007408997,
+              "slope_times_average_depth": 0.627109058862408
+            },
+            "empty_side_counted_as_no_shares": {
+              "windows_with_imbalance_defined": 30000,
+              "windows_with_price_change_defined": 19066,
+              "windows_with_both": 19066,
+              "fitted": true,
+              "slope_ticks_per_share": 0.2452766354700273,
+              "intercept_ticks": -0.005233275159806639,
+              "r_squared": 0.45680556872759936,
+              "whole_windows_in_all_sessions": 30000,
+              "windows": 19066,
+              "intercept_interval_95": [
+                -0.014762708037492678,
+                0.0042961577178794
+              ],
+              "slope_standard_error": 0.002800265400517374,
+              "slope_interval_95": [
+                0.2397882161378596,
+                0.25076505480219496
+              ],
+              "slope_over_standard_error": 87.59049603823631,
+              "newey_west_lags": 12,
+              "slope_standard_error_with_more_lags": {
+                "15": 0.0028041362855101034,
+                "30": 0.0027870682858985294
+              },
+              "slope_interval_95_bootstrap": [
+                0.2397093516452018,
+                0.25113747410427667
+              ],
+              "largest_share_of_imbalance_spread_in_one_window": 0.0010527598230417627,
+              "r_squared_interval_95": [
+                0.4452335808156538,
+                0.46793288799262495
+              ],
+              "bootstrap_block_windows": 300,
+              "price_change_standard_deviation_ticks": 1.1439280615242684,
+              "slope_times_average_depth": 0.6347856646658833
+            }
+          },
+          "60s": {
+            "rule_of_the_real_data": {
+              "fitted": false,
+              "reason": "no whole window of this length fits in a session"
+            },
+            "empty_side_counted_as_no_shares": {
+              "fitted": false,
+              "reason": "no whole window of this length fits in a session"
+            }
+          }
+        },
+        "settings": {
+          "market": {
+            "duration_us": 30000000,
+            "informed_cost_ticks": 0.25,
+            "informed_minimum_edge_ticks": 0.25,
+            "informed_prior_sd_ticks": 8.0,
+            "informed_rate_per_second": 1,
+            "informed_uncertainty_multiplier": 0.5,
+            "initial_latent_ticks": 10000,
+            "latent_sigma_ticks": 2.0,
+            "latent_step_us": 1000000,
+            "liquidity_max_quantity": 3,
+            "liquidity_rate_per_second": 0.6,
+            "markout_horizons_events": [
+              1,
+              5,
+              20
+            ],
+            "max_events": 10000,
+            "noise_max_quantity": 4,
+            "noise_price_radius_ticks": 2,
+            "noise_rate_per_second": 1.0,
+            "opening_reference_ticks": 10000,
+            "signal_noise_ticks": 2.0,
+            "tick_size": "0.01"
+          },
+          "strategy": {
+            "fee_ticks": "1/10",
+            "half_spread_ticks": "2/1",
+            "hard_limit": 8,
+            "initial_cash_ticks": "1000000/1",
+            "inventory_skew_ticks": "1/2",
+            "max_decisions": 10000,
+            "quote_size": 2,
+            "refresh_us": 1000000,
+            "soft_limit": 4,
+            "strategy": "fixed"
+          }
+        },
+        "sessions_with_the_number_of_events_the_study_recorded": 1000
+      },
+      "inventory": {
+        "sessions": 1000,
+        "seconds_in_all": 30000.0,
+        "events": 139114,
+        "limit_orders_per_second": 3.6248666666666667,
+        "market_orders_per_second": 0.5990666666666666,
+        "orders_per_second_by_sender": {
+          "informed_arrival": 0.6257,
+          "liquidity_arrival": 0.5990666666666666,
+          "market_maker": 1.9961666666666666,
+          "noise_arrival": 1.003
+        },
+        "trades": 51211,
+        "share_of_time_with_bid_and_ask": 0.9204325358,
+        "average_depth_shares": 2.581243297860687,
+        "average_spread_ticks": 3.0906875565780783,
+        "windows": {
+          "10s": {
+            "rule_of_the_real_data": {
+              "windows_with_imbalance_defined": 723,
+              "windows_with_price_change_defined": 1599,
+              "windows_with_both": 723,
+              "fitted": true,
+              "slope_ticks_per_share": 0.28668340535047354,
+              "intercept_ticks": -0.34772860140727335,
+              "r_squared": 0.6318587920860879,
+              "whole_windows_in_all_sessions": 3000,
+              "windows": 723,
+              "intercept_interval_95": [
+                -0.5563292344874053,
+                -0.13912796832714133
+              ],
+              "slope_standard_error": 0.0095159842406685,
+              "slope_interval_95": [
+                0.2680324189613125,
+                0.30533439173963456
+              ],
+              "slope_over_standard_error": 30.12651115218051,
+              "newey_west_lags": 6,
+              "slope_standard_error_with_more_lags": {
+                "15": 0.009093722166181345,
+                "30": 0.007997714077208035
+              },
+              "slope_interval_95_bootstrap": [
+                0.27123937578623347,
+                0.3026018663307147
+              ],
+              "largest_share_of_imbalance_spread_in_one_window": 0.012776381076777728,
+              "r_squared_interval_95": [
+                0.5958391236613616,
+                0.6670875546328024
+              ],
+              "bootstrap_block_windows": 30,
+              "price_change_standard_deviation_ticks": 4.654098641945174,
+              "slope_times_average_depth": 0.7399996186687884
+            },
+            "empty_side_counted_as_no_shares": {
+              "windows_with_imbalance_defined": 3000,
+              "windows_with_price_change_defined": 1599,
+              "windows_with_both": 1599,
+              "fitted": true,
+              "slope_ticks_per_share": 0.43456362908354873,
+              "intercept_ticks": -0.0540006377198724,
+              "r_squared": 0.5705523980756341,
+              "whole_windows_in_all_sessions": 3000,
+              "windows": 1599,
+              "intercept_interval_95": [
+                -0.2740816868346111,
+                0.1660804113948663
+              ],
+              "slope_standard_error": 0.011711659019279577,
+              "slope_interval_95": [
+                0.4116091992065471,
+                0.45751805896055037
+              ],
+              "slope_over_standard_error": 37.10521527037082,
+              "newey_west_lags": 7,
+              "slope_standard_error_with_more_lags": {
+                "15": 0.011853066264937954,
+                "30": 0.011669256115281119
+              },
+              "slope_interval_95_bootstrap": [
+                0.411811330889373,
+                0.45689124913789225
+              ],
+              "largest_share_of_imbalance_spread_in_one_window": 0.005978591837701743,
+              "r_squared_interval_95": [
+                0.5434945952586925,
+                0.5967025078082551
+              ],
+              "bootstrap_block_windows": 30,
+              "price_change_standard_deviation_ticks": 7.525310044419675,
+              "slope_times_average_depth": 1.1217144550659277
+            }
+          },
+          "1s": {
+            "rule_of_the_real_data": {
+              "windows_with_imbalance_defined": 21315,
+              "windows_with_price_change_defined": 21848,
+              "windows_with_both": 21315,
+              "fitted": true,
+              "slope_ticks_per_share": 0.3153285917286744,
+              "intercept_ticks": -0.015218728485452537,
+              "r_squared": 0.4233099724519248,
+              "whole_windows_in_all_sessions": 30000,
+              "windows": 21315,
+              "intercept_interval_95": [
+                -0.02877667602133952,
+                -0.0016607809495655518
+              ],
+              "slope_standard_error": 0.004063056822065427,
+              "slope_interval_95": [
+                0.30736514669028636,
+                0.3232920367670624
+              ],
+              "slope_over_standard_error": 77.60870830459596,
+              "newey_west_lags": 13,
+              "slope_standard_error_with_more_lags": {
+                "15": 0.004087018231395876,
+                "30": 0.004181784436601551
+              },
+              "slope_interval_95_bootstrap": [
+                0.30717974525357056,
+                0.3239662357549175
+              ],
+              "largest_share_of_imbalance_spread_in_one_window": 0.0010745589209408962,
+              "r_squared_interval_95": [
+                0.4107454875874737,
+                0.43587307438543094
+              ],
+              "bootstrap_block_windows": 300,
+              "price_change_standard_deviation_ticks": 1.6075130659752221,
+              "slope_times_average_depth": 0.8139398140234896
+            },
+            "empty_side_counted_as_no_shares": {
+              "windows_with_imbalance_defined": 30000,
+              "windows_with_price_change_defined": 21848,
+              "windows_with_both": 21848,
+              "fitted": true,
+              "slope_ticks_per_share": 0.31890611675201125,
+              "intercept_ticks": -0.016148422152360987,
+              "r_squared": 0.4212672864792013,
+              "whole_windows_in_all_sessions": 30000,
+              "windows": 21848,
+              "intercept_interval_95": [
+                -0.029905030595018166,
+                -0.0023918137097038075
+              ],
+              "slope_standard_error": 0.004032777987424568,
+              "slope_interval_95": [
+                0.31100201713901315,
+                0.32681021636500934
+              ],
+              "slope_over_standard_error": 79.07852050037414,
+              "newey_west_lags": 13,
+              "slope_standard_error_with_more_lags": {
+                "15": 0.004052130302188287,
+                "30": 0.004132987164962593
+              },
+              "slope_interval_95_bootstrap": [
+                0.31100079059410773,
+                0.32722391698191017
+              ],
+              "largest_share_of_imbalance_spread_in_one_window": 0.0010476104243732323,
+              "r_squared_interval_95": [
+                0.40940960158062145,
+                0.43346410075987823
+              ],
+              "bootstrap_block_windows": 300,
+              "price_change_standard_deviation_ticks": 1.6303350363092117,
+              "slope_times_average_depth": 0.8231742765129068
+            }
+          },
+          "60s": {
+            "rule_of_the_real_data": {
+              "fitted": false,
+              "reason": "no whole window of this length fits in a session"
+            },
+            "empty_side_counted_as_no_shares": {
+              "fitted": false,
+              "reason": "no whole window of this length fits in a session"
+            }
+          }
+        },
+        "settings": {
+          "market": {
+            "duration_us": 30000000,
+            "informed_cost_ticks": 0.25,
+            "informed_minimum_edge_ticks": 0.25,
+            "informed_prior_sd_ticks": 8.0,
+            "informed_rate_per_second": 1,
+            "informed_uncertainty_multiplier": 0.5,
+            "initial_latent_ticks": 10000,
+            "latent_sigma_ticks": 2.0,
+            "latent_step_us": 1000000,
+            "liquidity_max_quantity": 3,
+            "liquidity_rate_per_second": 0.6,
+            "markout_horizons_events": [
+              1,
+              5,
+              20
+            ],
+            "max_events": 10000,
+            "noise_max_quantity": 4,
+            "noise_price_radius_ticks": 2,
+            "noise_rate_per_second": 1.0,
+            "opening_reference_ticks": 10000,
+            "signal_noise_ticks": 2.0,
+            "tick_size": "0.01"
+          },
+          "strategy": {
+            "fee_ticks": "1/10",
+            "half_spread_ticks": "2/1",
+            "hard_limit": 8,
+            "initial_cash_ticks": "1000000/1",
+            "inventory_skew_ticks": "1/2",
+            "max_decisions": 10000,
+            "quote_size": 2,
+            "refresh_us": 1000000,
+            "soft_limit": 4,
+            "strategy": "inventory"
+          }
+        },
+        "sessions_with_the_number_of_events_the_study_recorded": 1000
+      }
+    }
+  },
+  "long_sessions": {
+    "source": {
+      "registration_file": "docs/learning/phase_05/evaluation/registration.json",
+      "design_digest": "8dd7d34f3f2185046f1b3003d1473f7b0e899c1d257a772849d695a58acfb463",
+      "seeds": {
+        "pool": "evaluation",
+        "root": 20260911,
+        "runs": 1000,
+        "start": 0
+      }
+    },
+    "session_seconds": 600,
+    "policies": {
+      "fixed": {
+        "sessions": 45,
+        "seconds_in_all": 27000.0,
+        "events": 124180,
+        "limit_orders_per_second": 3.238074074074074,
+        "market_orders_per_second": 0.5978148148148148,
+        "orders_per_second_by_sender": {
+          "informed_arrival": 0.6175185185185185,
+          "liquidity_arrival": 0.5978148148148148,
+          "market_maker": 1.6263333333333334,
+          "noise_arrival": 0.9942222222222222
+        },
+        "trades": 46138,
+        "share_of_time_with_bid_and_ask": 0.7792468522962963,
+        "average_depth_shares": 2.8256808717292707,
+        "average_spread_ticks": 2.958935469575812,
+        "windows": {
+          "10s": {
+            "rule_of_the_real_data": {
+              "windows_with_imbalance_defined": 1064,
+              "windows_with_price_change_defined": 1620,
+              "windows_with_both": 1064,
+              "fitted": true,
+              "slope_ticks_per_share": 0.25852588304600793,
+              "intercept_ticks": -0.1310077239745654,
+              "r_squared": 0.6315485656878065,
+              "whole_windows_in_all_sessions": 2700,
+              "windows": 1064,
+              "intercept_interval_95": [
+                -0.2543530837382477,
+                -0.007662364210883052
+              ],
+              "slope_standard_error": 0.007525021330922996,
+              "slope_interval_95": [
+                0.2437771122545032,
+                0.27327465383751265
+              ],
+              "slope_over_standard_error": 34.355501689228824,
+              "newey_west_lags": 6,
+              "slope_standard_error_with_more_lags": {
+                "15": 0.007629048380180709,
+                "30": 0.007302234258740941
+              },
+              "slope_interval_95_bootstrap": [
+                0.2448049473647502,
+                0.27277482205877046
+              ],
+              "largest_share_of_imbalance_spread_in_one_window": 0.010506008757437716,
+              "r_squared_interval_95": [
+                0.5942656816053257,
+                0.6680175530436806
+              ],
+              "bootstrap_block_windows": 30,
+              "price_change_standard_deviation_ticks": 4.078531644956379,
+              "slope_times_average_depth": 0.7305116425700232
+            },
+            "empty_side_counted_as_no_shares": {
+              "windows_with_imbalance_defined": 2700,
+              "windows_with_price_change_defined": 1620,
+              "windows_with_both": 1620,
+              "fitted": true,
+              "slope_ticks_per_share": 0.27701177215603745,
+              "intercept_ticks": -0.2001576805775731,
+              "r_squared": 0.6007998645680594,
+              "whole_windows_in_all_sessions": 2700,
+              "windows": 1620,
+              "intercept_interval_95": [
+                -0.31093363440761057,
+                -0.08938172674753561
+              ],
+              "slope_standard_error": 0.006825297640567969,
+              "slope_interval_95": [
+                0.263634434596758,
+                0.2903891097153169
+              ],
+              "slope_over_standard_error": 40.58603547331686,
+              "newey_west_lags": 7,
+              "slope_standard_error_with_more_lags": {
+                "15": 0.006958636974619468,
+                "30": 0.0068946448351430364
+              },
+              "slope_interval_95_bootstrap": [
+                0.263392825719102,
+                0.2908561988209773
+              ],
+              "largest_share_of_imbalance_spread_in_one_window": 0.007734070763718838,
+              "r_squared_interval_95": [
+                0.5668481477540853,
+                0.6313052023559984
+              ],
+              "bootstrap_block_windows": 30,
+              "price_change_standard_deviation_ticks": 4.282246608942062,
+              "slope_times_average_depth": 0.7827468658251421
+            }
+          },
+          "1s": {
+            "rule_of_the_real_data": {
+              "windows_with_imbalance_defined": 17980,
+              "windows_with_price_change_defined": 18367,
+              "windows_with_both": 17980,
+              "fitted": true,
+              "slope_ticks_per_share": 0.2721858516214163,
+              "intercept_ticks": -0.01054545307293201,
+              "r_squared": 0.4515474637339574,
+              "whole_windows_in_all_sessions": 27000,
+              "windows": 17980,
+              "intercept_interval_95": [
+                -0.021964588059172865,
+                0.0008736819133088464
+              ],
+              "slope_standard_error": 0.0036861733371364703,
+              "slope_interval_95": [
+                0.26496108463985696,
+                0.2794106186029756
+              ],
+              "slope_over_standard_error": 73.83967782504183,
+              "newey_west_lags": 12,
+              "slope_standard_error_with_more_lags": {
+                "15": 0.0037700943210900845,
+                "30": 0.004065996182188565
+              },
+              "slope_interval_95_bootstrap": [
+                0.2619154775989786,
+                0.2814748307713169
+              ],
+              "largest_share_of_imbalance_spread_in_one_window": 0.0011589397386966651,
+              "r_squared_interval_95": [
+                0.4367799879573099,
+                0.4664833153685211
+              ],
+              "bootstrap_block_windows": 300,
+              "price_change_standard_deviation_ticks": 1.338351592249935,
+              "slope_times_average_depth": 0.7691103544819775
+            },
+            "empty_side_counted_as_no_shares": {
+              "windows_with_imbalance_defined": 27000,
+              "windows_with_price_change_defined": 18367,
+              "windows_with_both": 18367,
+              "fitted": true,
+              "slope_ticks_per_share": 0.27158142481559455,
+              "intercept_ticks": -0.011347560839634606,
+              "r_squared": 0.44463840830942236,
+              "whole_windows_in_all_sessions": 27000,
+              "windows": 18367,
+              "intercept_interval_95": [
+                -0.022675163095218664,
+                -1.9958584050547984e-05
+              ],
+              "slope_standard_error": 0.0036536574037060792,
+              "slope_interval_95": [
+                0.2644203878924825,
+                0.2787424617387066
+              ],
+              "slope_over_standard_error": 74.33138765011644,
+              "newey_west_lags": 12,
+              "slope_standard_error_with_more_lags": {
+                "15": 0.0037374374507240286,
+                "30": 0.004032559579019543
+              },
+              "slope_interval_95_bootstrap": [
+                0.261447021603042,
+                0.28134549980875084
+              ],
+              "largest_share_of_imbalance_spread_in_one_window": 0.0011372895632859466,
+              "r_squared_interval_95": [
+                0.43032402992469654,
+                0.45861304576634576
+              ],
+              "bootstrap_block_windows": 300,
+              "price_change_standard_deviation_ticks": 1.344191503697136,
+              "slope_times_average_depth": 0.7674024372184066
+            }
+          },
+          "60s": {
+            "rule_of_the_real_data": {
+              "windows_with_imbalance_defined": 60,
+              "windows_with_price_change_defined": 227,
+              "windows_with_both": 60,
+              "fitted": true,
+              "slope_ticks_per_share": 0.22481369543495813,
+              "intercept_ticks": -1.2463796540050711,
+              "r_squared": 0.7630947311766331,
+              "whole_windows_in_all_sessions": 450,
+              "windows": 60,
+              "intercept_interval_95": [
+                -2.5701541936132166,
+                0.07739488560307417
+              ],
+              "slope_standard_error": 0.020957790100966947,
+              "slope_interval_95": [
+                0.18373718164151287,
+                0.2658902092284034
+              ],
+              "slope_over_standard_error": 10.726975236982916,
+              "newey_west_lags": 3,
+              "slope_standard_error_with_more_lags": {
+                "15": 0.017655771462835458,
+                "30": 0.01820397769491966
+              },
+              "slope_interval_95_bootstrap": [
+                0.17764488207985943,
+                0.2638340017871343
+              ],
+              "largest_share_of_imbalance_spread_in_one_window": 0.1410075759216237,
+              "r_squared_interval_95": [
+                0.6519947114789041,
+                0.8355495699753231
+              ],
+              "bootstrap_block_windows": 5,
+              "price_change_standard_deviation_ticks": 9.524763294655099,
+              "slope_times_average_depth": 0.6352517588933313
+            },
+            "empty_side_counted_as_no_shares": {
+              "windows_with_imbalance_defined": 450,
+              "windows_with_price_change_defined": 227,
+              "windows_with_both": 227,
+              "fitted": true,
+              "slope_ticks_per_share": 0.2547267158231832,
+              "intercept_ticks": -0.5724388934467881,
+              "r_squared": 0.625283238515753,
+              "whole_windows_in_all_sessions": 450,
+              "windows": 227,
+              "intercept_interval_95": [
+                -1.3638770353144887,
+                0.21899924842091234
+              ],
+              "slope_standard_error": 0.012299671465064785,
+              "slope_interval_95": [
+                0.2306198027299812,
+                0.2788336289163852
+              ],
+              "slope_over_standard_error": 20.71004225980287,
+              "newey_west_lags": 4,
+              "slope_standard_error_with_more_lags": {
+                "15": 0.011338990372530491,
+                "30": 0.008496031386667918
+              },
+              "slope_interval_95_bootstrap": [
+                0.2321086284051024,
+                0.279741322387335
+              ],
+              "largest_share_of_imbalance_spread_in_one_window": 0.055559352035757785,
+              "r_squared_interval_95": [
+                0.5536998498539685,
+                0.6926654187760101
+              ],
+              "bootstrap_block_windows": 5,
+              "price_change_standard_deviation_ticks": 10.056775205551176,
+              "slope_times_average_depth": 0.7197764084199865
+            }
+          }
+        },
+        "settings": {
+          "market": {
+            "duration_us": 600000000,
+            "informed_cost_ticks": 0.25,
+            "informed_minimum_edge_ticks": 0.25,
+            "informed_prior_sd_ticks": 8.0,
+            "informed_rate_per_second": 1,
+            "informed_uncertainty_multiplier": 0.5,
+            "initial_latent_ticks": 10000,
+            "latent_sigma_ticks": 2.0,
+            "latent_step_us": 1000000,
+            "liquidity_max_quantity": 3,
+            "liquidity_rate_per_second": 0.6,
+            "markout_horizons_events": [
+              1,
+              5,
+              20
+            ],
+            "max_events": 10000,
+            "noise_max_quantity": 4,
+            "noise_price_radius_ticks": 2,
+            "noise_rate_per_second": 1.0,
+            "opening_reference_ticks": 10000,
+            "signal_noise_ticks": 2.0,
+            "tick_size": "0.01"
+          },
+          "strategy": {
+            "fee_ticks": "1/10",
+            "half_spread_ticks": "2/1",
+            "hard_limit": 8,
+            "initial_cash_ticks": "1000000/1",
+            "inventory_skew_ticks": "1/2",
+            "max_decisions": 10000,
+            "quote_size": 2,
+            "refresh_us": 1000000,
+            "soft_limit": 4,
+            "strategy": "fixed"
+          }
+        }
+      },
+      "inventory": {
+        "sessions": 45,
+        "seconds_in_all": 27000.0,
+        "events": 124180,
+        "limit_orders_per_second": 3.7063333333333333,
+        "market_orders_per_second": 0.5978148148148148,
+        "orders_per_second_by_sender": {
+          "informed_arrival": 0.7174814814814815,
+          "liquidity_arrival": 0.5978148148148148,
+          "market_maker": 1.9946296296296295,
+          "noise_arrival": 0.9942222222222222
+        },
+        "trades": 51120,
+        "share_of_time_with_bid_and_ask": 0.9815978851111111,
+        "average_depth_shares": 2.8197920042961995,
+        "average_spread_ticks": 3.1622491875604872,
+        "windows": {
+          "10s": {
+            "rule_of_the_real_data": {
+              "windows_with_imbalance_defined": 2144,
+              "windows_with_price_change_defined": 2496,
+              "windows_with_both": 2144,
+              "fitted": true,
+              "slope_ticks_per_share": 0.33956854215715465,
+              "intercept_ticks": -0.20461901502983224,
+              "r_squared": 0.6703576606533848,
+              "whole_windows_in_all_sessions": 2700,
+              "windows": 2144,
+              "intercept_interval_95": [
+                -0.343006799886183,
+                -0.06623123017348148
+              ],
+              "slope_standard_error": 0.007100445045827831,
+              "slope_interval_95": [
+                0.3256519255931262,
+                0.3534851587211831
+              ],
+              "slope_over_standard_error": 47.82355753273277,
+              "newey_west_lags": 7,
+              "slope_standard_error_with_more_lags": {
+                "15": 0.007458984005955984,
+                "30": 0.007608435252682306
+              },
+              "slope_interval_95_bootstrap": [
+                0.32551726195218766,
+                0.35392493807470826
+              ],
+              "largest_share_of_imbalance_spread_in_one_window": 0.0057447903322035586,
+              "r_squared_interval_95": [
+                0.6446729360066775,
+                0.6943991882953977
+              ],
+              "bootstrap_block_windows": 30,
+              "price_change_standard_deviation_ticks": 6.346097086330737,
+              "slope_times_average_depth": 0.9575126600852616
+            },
+            "empty_side_counted_as_no_shares": {
+              "windows_with_imbalance_defined": 2700,
+              "windows_with_price_change_defined": 2496,
+              "windows_with_both": 2496,
+              "fitted": true,
+              "slope_ticks_per_share": 0.3707374171575698,
+              "intercept_ticks": -0.25616300951550924,
+              "r_squared": 0.6398826282293174,
+              "whole_windows_in_all_sessions": 2700,
+              "windows": 2496,
+              "intercept_interval_95": [
+                -0.3939949048398016,
+                -0.11833111419121692
+              ],
+              "slope_standard_error": 0.007637011092511584,
+              "slope_interval_95": [
+                0.3557691504667142,
+                0.3857056838484254
+              ],
+              "slope_over_standard_error": 48.54483156651346,
+              "newey_west_lags": 8,
+              "slope_standard_error_with_more_lags": {
+                "15": 0.007797184940821231,
+                "30": 0.007950431460570166
+              },
+              "slope_interval_95_bootstrap": [
+                0.35547937468584473,
+                0.3859084480698191
+              ],
+              "largest_share_of_imbalance_spread_in_one_window": 0.004903005298139192,
+              "r_squared_interval_95": [
+                0.6156423686931328,
+                0.6637453684247057
+              ],
+              "bootstrap_block_windows": 30,
+              "price_change_standard_deviation_ticks": 7.1132469450357965,
+              "slope_times_average_depth": 1.04540240459434
+            }
+          },
+          "1s": {
+            "rule_of_the_real_data": {
+              "windows_with_imbalance_defined": 25345,
+              "windows_with_price_change_defined": 25480,
+              "windows_with_both": 25345,
+              "fitted": true,
+              "slope_ticks_per_share": 0.33449589029890375,
+              "intercept_ticks": -0.01974811101906881,
+              "r_squared": 0.4220992284852825,
+              "whole_windows_in_all_sessions": 27000,
+              "windows": 25345,
+              "intercept_interval_95": [
+                -0.033920246095848684,
+                -0.00557597594228894
+              ],
+              "slope_standard_error": 0.004434218271822804,
+              "slope_interval_95": [
+                0.32580498218654164,
+                0.34318679841126587
+              ],
+              "slope_over_standard_error": 75.43514319636779,
+              "newey_west_lags": 13,
+              "slope_standard_error_with_more_lags": {
+                "15": 0.004511468203912587,
+                "30": 0.004964922758727796
+              },
+              "slope_interval_95_bootstrap": [
+                0.32190088619541823,
+                0.34724912472404174
+              ],
+              "largest_share_of_imbalance_spread_in_one_window": 0.0009130584885801504,
+              "r_squared_interval_95": [
+                0.40971444818309777,
+                0.43542512641179265
+              ],
+              "bootstrap_block_windows": 300,
+              "price_change_standard_deviation_ticks": 1.8267951233337734,
+              "slope_times_average_depth": 0.9432088369347875
+            },
+            "empty_side_counted_as_no_shares": {
+              "windows_with_imbalance_defined": 27000,
+              "windows_with_price_change_defined": 25480,
+              "windows_with_both": 25480,
+              "fitted": true,
+              "slope_ticks_per_share": 0.335661300106984,
+              "intercept_ticks": -0.017905101443734934,
+              "r_squared": 0.42128464959839695,
+              "whole_windows_in_all_sessions": 27000,
+              "windows": 25480,
+              "intercept_interval_95": [
+                -0.03208682444943643,
+                -0.0037233784380334336
+              ],
+              "slope_standard_error": 0.0044254674993817215,
+              "slope_interval_95": [
+                0.32698754319344325,
+                0.3443350570205247
+              ],
+              "slope_over_standard_error": 75.84764776916313,
+              "newey_west_lags": 13,
+              "slope_standard_error_with_more_lags": {
+                "15": 0.004502506330808908,
+                "30": 0.004949039847520672
+              },
+              "slope_interval_95_bootstrap": [
+                0.32380139461742824,
+                0.34841489687242755
+              ],
+              "largest_share_of_imbalance_spread_in_one_window": 0.0009086179074356709,
+              "r_squared_interval_95": [
+                0.40951927253814613,
+                0.434220684600581
+              ],
+              "bootstrap_block_windows": 300,
+              "price_change_standard_deviation_ticks": 1.8345248576817716,
+              "slope_times_average_depth": 0.9464950501933405
+            }
+          },
+          "60s": {
+            "rule_of_the_real_data": {
+              "windows_with_imbalance_defined": 221,
+              "windows_with_price_change_defined": 386,
+              "windows_with_both": 221,
+              "fitted": true,
+              "slope_ticks_per_share": 0.2929967882004081,
+              "intercept_ticks": -1.4993354528269864,
+              "r_squared": 0.78331291998889,
+              "whole_windows_in_all_sessions": 450,
+              "windows": 221,
+              "intercept_interval_95": [
+                -2.353122834712793,
+                -0.6455480709411797
+              ],
+              "slope_standard_error": 0.012505438514734922,
+              "slope_interval_95": [
+                0.26848657910064755,
+                0.3175069973001686
+              ],
+              "slope_over_standard_error": 23.42954930010455,
+              "newey_west_lags": 4,
+              "slope_standard_error_with_more_lags": {
+                "15": 0.009726689733573624,
+                "30": 0.008605814863726878
+              },
+              "slope_interval_95_bootstrap": [
+                0.2700076497956636,
+                0.3181906779727133
+              ],
+              "largest_share_of_imbalance_spread_in_one_window": 0.046591298216741656,
+              "r_squared_interval_95": [
+                0.7330792323733509,
+                0.833155817936356
+              ],
+              "bootstrap_block_windows": 5,
+              "price_change_standard_deviation_ticks": 14.583509998734039,
+              "slope_times_average_depth": 0.8261900006519778
+            },
+            "empty_side_counted_as_no_shares": {
+              "windows_with_imbalance_defined": 450,
+              "windows_with_price_change_defined": 386,
+              "windows_with_both": 386,
+              "fitted": true,
+              "slope_ticks_per_share": 0.3413782227765206,
+              "intercept_ticks": -1.3090606574159738,
+              "r_squared": 0.7202210947304635,
+              "whole_windows_in_all_sessions": 450,
+              "windows": 386,
+              "intercept_interval_95": [
+                -2.1096529637035637,
+                -0.5084683511283838
+              ],
+              "slope_standard_error": 0.012057003553366932,
+              "slope_interval_95": [
+                0.31774693005044996,
+                0.3650095155025912
+              ],
+              "slope_over_standard_error": 28.313686834834705,
+              "newey_west_lags": 5,
+              "slope_standard_error_with_more_lags": {
+                "15": 0.012179761202241707,
+                "30": 0.011510500760608711
+              },
+              "slope_interval_95_bootstrap": [
+                0.31741981698673283,
+                0.3655244053488692
+              ],
+              "largest_share_of_imbalance_spread_in_one_window": 0.02774621336678464,
+              "r_squared_interval_95": [
+                0.6693245819326885,
+                0.7687466301855047
+              ],
+              "bootstrap_block_windows": 5,
+              "price_change_standard_deviation_ticks": 17.619526969735553,
+              "slope_times_average_depth": 0.9626155830260794
+            }
+          }
+        },
+        "settings": {
+          "market": {
+            "duration_us": 600000000,
+            "informed_cost_ticks": 0.25,
+            "informed_minimum_edge_ticks": 0.25,
+            "informed_prior_sd_ticks": 8.0,
+            "informed_rate_per_second": 1,
+            "informed_uncertainty_multiplier": 0.5,
+            "initial_latent_ticks": 10000,
+            "latent_sigma_ticks": 2.0,
+            "latent_step_us": 1000000,
+            "liquidity_max_quantity": 3,
+            "liquidity_rate_per_second": 0.6,
+            "markout_horizons_events": [
+              1,
+              5,
+              20
+            ],
+            "max_events": 10000,
+            "noise_max_quantity": 4,
+            "noise_price_radius_ticks": 2,
+            "noise_rate_per_second": 1.0,
+            "opening_reference_ticks": 10000,
+            "signal_noise_ticks": 2.0,
+            "tick_size": "0.01"
+          },
+          "strategy": {
+            "fee_ticks": "1/10",
+            "half_spread_ticks": "2/1",
+            "hard_limit": 8,
+            "initial_cash_ticks": "1000000/1",
+            "inventory_skew_ticks": "1/2",
+            "max_decisions": 10000,
+            "quote_size": 2,
+            "refresh_us": 1000000,
+            "soft_limit": 4,
+            "strategy": "inventory"
+          }
+        }
+      }
+    }
   }
 }
