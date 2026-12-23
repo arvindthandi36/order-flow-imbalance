@@ -13,6 +13,7 @@ The steps run in this order, each reading what the ones before it wrote:
 7. ofi.regressions  price change against imbalance: fit, intervals, depth, out of sample, prediction
 8. ofi.regression_plots   the two figures of the regressions
 9. ofi.quantlab_run  the same measurement on one default run of QuantLab's simulated exchange
+10. ofi.report      README.md and INTERVIEW_NOTES.md, written from their templates and the results
 
 Each step writes its numbers to the results folder. On a first run the source
 files are downloaded (Nasdaq's file is 5.5 GB) and their addresses, download
@@ -41,6 +42,7 @@ from ofi import (
     quantlab_run,
     regression_plots,
     regressions,
+    report,
 )
 
 # Each step is a module whose run() function can be called with no arguments.
@@ -54,6 +56,7 @@ STEPS: tuple[tuple[ModuleType, str], ...] = (
     (regressions, "fit the regressions and their intervals"),
     (regression_plots, "draw the figures of the regressions"),
     (quantlab_run, "run the simulated exchange once and measure it the same way"),
+    (report, "write the README and the interview notes from the results"),
 )
 
 
