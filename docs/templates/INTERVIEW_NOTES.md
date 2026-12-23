@@ -392,24 +392,31 @@ would look at shorter horizons and at whether the effect is larger than half the
 ### Part 6: the simulated exchange
 
 **The idea.** Run the same measurement on QuantLab, a simulator with a real matching engine and made-up traders,
-with its default settings, and explain any difference from the real market.
+and explain any difference from the real market. The market is the one of QuantLab's own market-making study: a
+market maker that re-places a bid and an ask every second, noise traders with limit orders around the mid
+price, liquidity traders with market orders, and informed traders with a noisy view of a hidden value. I ran
+{{table: quantlab_sessions}}.
 
 {{table: quantlab}}
 
-**Question 1. Your simulator comparison produced no regression at all. Is that a failure?**
-It is the honest result of running the default settings, and it is informative. Order flow imbalance needs a
-best bid and a best ask before and after each event. The default run is {{quantlab: run / session_seconds | g}}
-seconds, starts with an empty book, and has {{quantlab: run / orders_submitted}} orders; the book is never
-two-sided. The measure presupposes a continuously quoted market, which in real life is supplied by market
-makers. So the gap is not "the simulator gives a different slope"; it is "the default simulated market lacks
-the feature that makes the quantity defined". I did not change the settings to get a nicer picture, because the
-task was the default run; a calibrated run is the obvious next step.
+**Question 1. How do the simulated slope and R² compare with the real ones, and what explains the gap?**
+At 10 seconds, by the rule I used for the real data, {{table: quantlab_comparison}}; the stylised model gives
+0.5. So the simulation reproduces the straight line, with an R² inside the real range and near its average.
+The slope times depth is inside the real range too, but it is not one number: it runs from about one to a little over two
+times the model's 0.5 depending on the quoting policy, the length of the session and how I treat instants when
+the book has no bid or no ask. {{table: quantlab_one_sided}}. The windows the first rule keeps are calmer and
+give a lower slope, so I would quote the simulated slope as a range. Slopes per share are not comparable
+because the simulated book rests a few shares where real books rest tens to thousands, which is why I compare
+slope times depth. Two more caveats I would volunteer: the simulated mid price includes the market maker's own
+quotes, and noise traders price their orders around the current mid, so part of the relation is built into the
+simulation's rules; and my window edges fall exactly on the market maker's refresh times, which costs windows.
+{{table: quantlab_default}}.
 
-**Question 2. If you did build a simulation that produced a high R², what would that tell you?**
+**Question 2. The simulation produced a high R². What does that tell you?**
 Less than it seems. If random traders add and remove orders in a book of roughly constant depth, the mid price
-*must* move in proportion to the net of additions and removals; that is the mechanics of derivation 2. So a
-high R² in simulation would show that the result is largely a property of how limit order books work, not of
-informed trading. That is consistent with the paper's stylised model, which derives the straight line from mechanics alone. What a simulation could add is a controlled test of
+*must* move in proportion to the net of additions and removals; that is the mechanics of derivation 2. So the
+high R² in simulation suggests that the result is largely a property of how limit order books work, not of
+informed trading; I did not run it without informed traders, so I cannot say how much they add. That is consistent with the paper's stylised model, which derives the straight line from mechanics alone. What a simulation could add is a controlled test of
 the depth law: change the depth, hold everything else fixed, and see whether the slope scales as 1 / depth,
 which the real data cannot do cleanly with five stocks.
 
