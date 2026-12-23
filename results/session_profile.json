@@ -232,11 +232,11 @@
             "seconds_quoted": 19800.0,
             "spread_ticks": 1.0017924270835858,
             "depth_shares": 1683.726450409831,
-            "executions": 18210,
-            "shares_executed": 2598270,
+            "executions": 18213,
+            "shares_executed": 2598570,
             "hidden_executions": 1545,
-            "executions_per_minute": 55.18181818181818,
-            "shares_executed_per_minute": 7873.545454545455,
+            "executions_per_minute": 55.19090909090909,
+            "shares_executed_per_minute": 7874.454545454545,
             "minutes_with_mid_change_known": 330,
             "abs_mid_change_ticks_per_minute": 2.1515151515151514
           },
@@ -259,15 +259,15 @@
             "first_part": {
               "spread_ticks": 1.0283252218202328,
               "depth_shares": 0.8408584816019266,
-              "shares_executed_per_minute": 2.998128370030828,
-              "executions_per_minute": 2.8143327841845145,
+              "shares_executed_per_minute": 2.997782241771436,
+              "executions_per_minute": 2.81386921429748,
               "abs_mid_change_ticks_per_minute": 1.8992229237493932
             },
             "last_part": {
               "spread_ticks": 0.9983972162178079,
               "depth_shares": 1.8862557413201717,
-              "shares_executed_per_minute": 2.210317249554511,
-              "executions_per_minute": 1.8357495881383856,
+              "shares_executed_per_minute": 2.2100620726014695,
+              "executions_per_minute": 1.8354472080382145,
               "abs_mid_change_ticks_per_minute": 0.7669014084507042
             }
           }
@@ -280,11 +280,11 @@
             "seconds_quoted": 1799.999224383,
             "spread_ticks": 1.291425501024207,
             "depth_shares": 524.4519452170199,
-            "executions": 6336,
-            "shares_executed": 650294,
+            "executions": 6337,
+            "shares_executed": 650339,
             "hidden_executions": 499,
-            "executions_per_minute": 211.2,
-            "shares_executed_per_minute": 21676.466666666667,
+            "executions_per_minute": 211.23333333333332,
+            "shares_executed_per_minute": 21677.966666666667,
             "minutes_with_mid_change_known": 29,
             "abs_mid_change_ticks_per_minute": 8.155172413793103
           },
@@ -295,11 +295,11 @@
             "seconds_quoted": 19800.0,
             "spread_ticks": 1.1051372433584343,
             "depth_shares": 600.5149992818375,
-            "executions": 37968,
-            "shares_executed": 3976735,
+            "executions": 37974,
+            "shares_executed": 3977245,
             "hidden_executions": 3764,
-            "executions_per_minute": 115.05454545454545,
-            "shares_executed_per_minute": 12050.712121212122,
+            "executions_per_minute": 115.07272727272728,
+            "shares_executed_per_minute": 12052.257575757576,
             "minutes_with_mid_change_known": 330,
             "abs_mid_change_ticks_per_minute": 5.0181818181818185
           },
@@ -322,15 +322,15 @@
             "first_part": {
               "spread_ticks": 1.168565722298577,
               "depth_shares": 0.8733369621811574,
-              "shares_executed_per_minute": 1.798770599499338,
-              "executions_per_minute": 1.8356510745891277,
+              "shares_executed_per_minute": 1.7986644021175462,
+              "executions_per_minute": 1.8356507083794174,
               "abs_mid_change_ticks_per_minute": 1.6251249375312342
             },
             "last_part": {
               "spread_ticks": 0.9662802332946551,
               "depth_shares": 1.3063136903539438,
-              "shares_executed_per_minute": 1.622252677133377,
-              "executions_per_minute": 1.6276337968815846,
+              "shares_executed_per_minute": 1.6220446565398912,
+              "executions_per_minute": 1.6273766261126035,
               "abs_mid_change_ticks_per_minute": 0.8303140096618358
             }
           }
@@ -341,14 +341,14 @@
           "spread_ticks": 1.394479427632576,
           "depth_shares": 0.9352402271320536,
           "shares_executed_per_minute": 1.941724260847179,
-          "executions_per_minute": 1.8356510745891277,
+          "executions_per_minute": 1.8356507083794174,
           "abs_mid_change_ticks_per_minute": 1.8992229237493932
         },
         "last_part": {
           "spread_ticks": 0.7072335615903481,
           "depth_shares": 1.3063136903539438,
           "shares_executed_per_minute": 1.8273172258107775,
-          "executions_per_minute": 1.6276337968815846,
+          "executions_per_minute": 1.6273766261126035,
           "abs_mid_change_ticks_per_minute": 0.7787194447238708
         }
       }
