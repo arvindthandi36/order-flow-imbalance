@@ -18,16 +18,29 @@ order gone, new order not yet in) never existed at Nasdaq, where the swap is
 a single step. Anything that asks "what did the market look like after this
 message?" must therefore read the LAST row of each message_index.
 
-A trade can also make two rows. Now and then a displayed order trades at the
-best price of the other side, against an order waiting there. If that order
-is displayed too, both leave the book and Nasdaq sends an execution message
-for each, with one match number. It marks one of the two "non-printable":
-that message must not be listed or counted as a trade a second time. Both
-rows are kept here, because the book changes on both sides, and the mark is
-carried in the column `printable`: 0 on the marked row, 1 on every other row.
-Nasdaq sets the same mark when the waiting order was a hidden one, whose
-trade message then reports the trade. So anything that counts trades or
-traded shares must leave out the rows with printable 0.
+A trade can also make two rows. Nasdaq marks an execution message
+"non-printable" when another message already reports the trade: the marked
+message must not be listed or counted as a trade a second time. The marked
+row is kept here, because the order did trade and the book changes, and the
+mark is carried in the column `printable`: 0 on the marked row, 1 on every
+other row. On 27 March 2019 the five stocks have 247 marked rows, of three
+kinds. In each, the next row has the same time and reports the trade.
+
+* 235: a displayed order traded against a displayed order waiting on the
+  other side, at that order's price, which was the best price of its side.
+  Both leave the book and Nasdaq sends an execution message for each, with
+  one match number. The next row is the other order's execution.
+* 10: a displayed order traded against a hidden order. The next row is the
+  hidden order's trade (event 5). All ten were made halfway between the best
+  bid and the best ask. That is what was seen on this day, not a rule of the
+  feed.
+* 2: after 16:00, a displayed order was filled in the closing auction, at
+  the auction's price. The next row is the auction trade (event 6).
+
+So anything that counts trades or traded shares must not count a marked row
+as one more trade. In the second kind the marked row is still the only one
+that says a displayed order traded: ofi.days.trades_with_displayed_orders
+counts it for that reason.
 
 Messages that say nothing about orders or trades make no row. One kind of
 them is still noted: the auction-imbalance messages that Nasdaq sends before

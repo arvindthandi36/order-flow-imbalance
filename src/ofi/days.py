@@ -40,20 +40,30 @@ direction  +1 for a buy order, -1 for a sell order: the side of the order
            the row is about, which was waiting in the book. An execution with
            direction -1 means that a waiting sell order was traded against,
            so the trade was started by a buyer. (Not so on a row with
-           printable 0: there the displayed order traded away from its own
-           price, at the best price of the other side or between the two.)
+           printable 0. On 27 March 2019 such a row is one of three kinds:
+           the order traded against a displayed order of the other side, at
+           that order's price, or against a hidden order, each time halfway
+           between the best bid and the best ask, or it was filled in the
+           closing auction at the auction's price. See `printable` below.)
            0 where no side is known: on 27 March 2019 that is every trade
            against a hidden order (Nasdaq's feed no longer said which side the
            hidden order was on), every auction trade and every trading halt.
            On 21 June 2012 the trades against hidden orders do carry a side.
 
 printable  1 on every row but one kind: 0 on an execution of a displayed
-           order that must not be counted as a trade, because the row beside
-           it already reports that trade. On 27 March 2019 Nasdaq's feed sets
-           this mark (ofi.build says when). LOBSTER's files have no such mark,
-           so every row of 21 June 2012 has 1. ofi.day_checks counts, on both
-           days, the executions that sit beside one on the other side at the
-           same instant, which is what a trade listed twice looks like.
+           order that must not be counted as a trade of its own, because the
+           next row, at the same instant, already reports that trade. On
+           27 March 2019 Nasdaq's feed sets this mark, and the five stocks
+           have 247 such rows. For 235 the next row is the execution of a
+           displayed order on the other side. For 10 it is a trade against
+           a hidden order (event 5), and all ten were made halfway between
+           the best bid and the best ask (seen on this day, not a rule of
+           the feed). For 2, after 16:00, it is the closing auction (event
+           6), in which the displayed order was filled. ofi.build says more.
+           LOBSTER's files have no such mark, so every row of 21 June 2012
+           has 1. ofi.day_checks counts, on both days, the executions that
+           sit beside one on the other side at the same instant, which is
+           what a trade listed twice looks like.
 
 The order book table has, for each level from 1 (the best) outwards:
 ask_price, ask_size, bid_price, bid_size.
@@ -67,7 +77,7 @@ import numpy as np
 import pandas as pd
 
 from ofi import config
-from ofi.build import EXECUTION, book_columns
+from ofi.build import EXECUTION, HIDDEN_EXECUTION, book_columns
 from ofi.files import write_table
 
 # The columns every day's message table has, in this order.
@@ -126,13 +136,32 @@ def load_tables(day: str, ticker: str, levels: int | None = None) -> tuple[pd.Da
 
 
 def trades_with_displayed_orders(messages: pd.DataFrame) -> np.ndarray:
-    """Mark the rows that are a trade against a displayed order, each trade once.
+    """Mark the rows that are a trade in which a displayed order traded, each trade once.
 
-    These are the executions of displayed orders (event 4) with printable 1.
-    An execution with printable 0 is left out: the row beside it already
-    reports that trade.
+    These are the executions of displayed orders (event 4) with printable 1,
+    and one kind of execution with printable 0: the one whose next row, at
+    the same time, is a trade against a hidden order (event 5). There the
+    displayed order did trade, and no other execution row says so. Such a
+    trade has a row among the trades against hidden orders too, so it is
+    found in both counts, and the two must not be added up as if they shared
+    no trade.
+
+    Every other execution with printable 0 is left out. On 27 March 2019 the
+    next row is then either the execution of the displayed order it traded
+    against, which is counted here, or the closing auction, which is not a
+    trade of continuous trading.
+
+    `messages` needs the columns time_ns, event and printable, with its rows
+    in the order of the day. The next row is looked for in the table given, so
+    a table must not be cut between two rows of one instant.
     """
-    marked: np.ndarray = (messages["event"].to_numpy() == EXECUTION) & (messages["printable"].to_numpy() == 1)
+    time_ns = messages["time_ns"].to_numpy()
+    event = messages["event"].to_numpy()
+    execution = event == EXECUTION
+    # Whether the next row is a trade against a hidden order at the same time. The last row has no next row.
+    hidden_next = np.zeros(len(messages), dtype=bool)
+    hidden_next[:-1] = (event[1:] == HIDDEN_EXECUTION) & (time_ns[1:] == time_ns[:-1])
+    marked: np.ndarray = execution & ((messages["printable"].to_numpy() == 1) | hidden_next)
     return marked
 
 
