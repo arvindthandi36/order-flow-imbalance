@@ -15,7 +15,7 @@ import pandas as pd
 import pytest
 
 from ofi import config, imbalance
-from ofi.book import EMPTY_BID_PRICE
+from ofi.book import EMPTY_ASK_PRICE, EMPTY_BID_PRICE
 from ofi.days import save_tables
 
 TEN = 36_000 * 10**9  # 10:00:00
@@ -32,6 +32,33 @@ EXAMPLE: list[tuple[int, int, int, int]] = [
     (1_000_000, 100, 1_000_100, 150),  # 5. a buy order for 100 arrives at 100.00
 ]
 EXAMPLE_IMBALANCE = [0, 200, 300, -150, -700, 100]
+
+# A session with three replaced orders. Each takes two rows with one message number: the old order
+# leaving, then the new one arriving. The first row of the session is the opening state:
+# bid 100.00 x 500, ask 100.05 x 300. Beside each later row: its imbalance row by row, and state by state.
+REPLACED_SECONDS: list[float] = [10, 20, 20, 60, 75, 75, 90, 100, 130, 130, 150, 200, 220]
+REPLACED_NUMBERS: list[int] = [1, 2, 2, 3, 4, 4, 5, 6, 7, 7, 8, 9, 10]
+REPLACED_STATES: list[tuple[int, int, int, int]] = [
+    # Minute 1, left out. Message 2 moves the only order at the best bid from 100.00 up to 100.01.
+    (1_000_000, 500, 1_000_500, 300),  # 10:00:10  the first state                         0      0
+    (999_900, 400, 1_000_500, 300),  # 10:00:20  the 500 leave, the bid falls to 99.99      -500      0
+    (1_000_100, 200, 1_000_500, 300),  # 10:00:20  200 arrive at 100.01, the bid rises      +200   +200
+    # Minute 2, kept. Message 4 replaces 100 of the 300 at the bid by 250 at the same price.
+    (1_000_100, 300, 1_000_500, 300),  # 10:01:00  a buy order for 100 joins the bid        +100   +100
+    (1_000_100, 200, 1_000_500, 300),  # 10:01:15  the 100 leave: 300 -> 200                -100      0
+    (1_000_100, 450, 1_000_500, 300),  # 10:01:15  250 arrive: 200 -> 450 (300 -> 450)      +250   +150
+    (1_000_100, 450, 1_000_500, 300),  # 10:01:30  an order far from the best quotes           0      0
+    (1_000_100, 450, 1_000_400, 250),  # 10:01:40  a sell order for 250 arrives at 100.04   -250   -250
+    # Minute 3, kept. Message 7 moves the only order at the best ask from 100.04 down to 100.03.
+    (1_000_100, 450, 1_000_500, 300),  # 10:02:10  the 250 leave, the ask rises to 100.05   +250      0
+    (1_000_100, 450, 1_000_300, 180),  # 10:02:10  180 arrive at 100.03, the ask falls      -180   -180
+    (1_000_200, 120, 1_000_300, 180),  # 10:02:30  a buy order for 120 arrives at 100.02    +120   +120
+    # Minute 4, left out.
+    (1_000_200, 200, 1_000_300, 180),  # 10:03:20  a buy order for 80 joins the bid          +80    +80
+    (1_000_200, 120, 1_000_300, 180),  # 10:03:40  and is cancelled                          -80    -80
+]
+REPLACED_BY_ROW = [0, -500, 200, 100, -100, 250, 0, -250, 250, -180, 120, 80, -80]
+REPLACED_BY_STATE = [0, 0, 200, 100, 0, 150, 0, -250, 0, -180, 120, 80, -80]
 
 
 def columns(states: list[tuple[int, int, int, int]]) -> tuple[np.ndarray, ...]:
@@ -54,6 +81,11 @@ def messages_at(seconds: list[float], numbers: list[int] | None = None) -> pd.Da
     if numbers is not None:
         table["message_index"] = numbers
     return table
+
+
+def replaced_orders_session() -> tuple[pd.DataFrame, pd.DataFrame]:
+    """The message table and the order book table of the session with three replaced orders."""
+    return messages_at(REPLACED_SECONDS, numbers=REPLACED_NUMBERS), book_of(REPLACED_STATES)
 
 
 @pytest.fixture
@@ -239,6 +271,7 @@ def test_run_writes_the_window_tables_and_the_summary(short_session: Path) -> No
         "sum_of_imbalance_shares": 200 + 300 - 150 - 700,
         "sum_of_imbalance_by_row_shares": 200 + 300 - 150 - 700,
         "rows_where_the_two_measures_differ": 0,
+        "messages_where_the_two_measures_differ": 0,
     }
     minute = report["windows"]["60s"]
     assert minute["windows"] == 2 and minute["windows_with_price_change_known"] == 2
@@ -256,3 +289,245 @@ def test_main_prints_one_line_for_each_stock(short_session: Path, capsys: pytest
     printed = capsys.readouterr().out
     assert "TEST: 12 windows of 10s" in printed
     assert "the two measures differ in 0" in printed
+
+
+def test_a_row_without_an_ask_is_refused() -> None:
+    book = book_of([(1_000_000, 500, 1_000_100, 300), (1_000_000, 500, EMPTY_ASK_PRICE, 0)])
+    with pytest.raises(ValueError, match="1 rows have no bid or no ask"):
+        imbalance.imbalance_by_row(book)
+    with pytest.raises(ValueError, match="1 rows have no bid or no ask"):
+        imbalance.imbalance_by_state(messages_at([1, 2]), book)
+
+
+def test_message_totals_add_up_the_rows_of_each_message() -> None:
+    # Five rows in three messages: one row, two rows, two rows.
+    messages = messages_at([1, 2, 2, 3, 3], numbers=[10, 11, 11, 12, 12])
+    values = np.array([1, 20, 300, 4_000, 50_000])
+    assert imbalance.message_totals(messages, values).tolist() == [1, 20 + 300, 4_000 + 50_000]
+    # A last message of one row, after one of two rows.
+    assert imbalance.message_totals(messages_at([1, 1, 2], numbers=[7, 7, 8]), np.array([5, -2, 9])).tolist() == [3, 9]
+    # Without message numbers every row is a message of its own.
+    assert imbalance.message_totals(messages_at([1, 2, 2]), np.array([5, -2, 9])).tolist() == [5, -2, 9]
+
+
+def test_message_totals_of_an_empty_table_are_empty() -> None:
+    empty = np.array([], dtype=np.int64)
+    assert imbalance.message_totals(messages_at([], numbers=[]), empty).tolist() == []
+    assert imbalance.message_totals(messages_at([]), empty).tolist() == []
+
+
+def test_message_totals_of_the_session_with_replaced_orders() -> None:
+    messages, book = replaced_orders_session()
+    assert imbalance.imbalance_by_row(book).tolist() == REPLACED_BY_ROW
+    assert imbalance.imbalance_by_state(messages, book).tolist() == REPLACED_BY_STATE
+    # Messages 2, 4 and 7 have two rows. Row by row: -500 + 200, -100 + 250 and 250 - 180.
+    by_row = imbalance.message_totals(messages, np.array(REPLACED_BY_ROW))
+    assert by_row.tolist() == [0, -300, 100, 150, 0, -250, 70, 120, 80, -80]
+    # State by state the last row carries the whole message. Message 4, at an unchanged price, has
+    # the same total either way (150). Messages 2 and 7, which move the best price, do not.
+    by_state = imbalance.message_totals(messages, np.array(REPLACED_BY_STATE))
+    assert by_state.tolist() == [0, 200, 100, 150, 0, -250, -180, 120, 80, -80]
+
+
+def test_windows_of_a_session_with_replaced_orders(short_session: Path) -> None:
+    messages, book = replaced_orders_session()
+    minutes = imbalance.window_table(messages, book, 60)
+    assert minutes["in_analysis_window"].tolist() == [False, True, True, False]
+    # State by state: minute 1 has +200, minute 2 has 100 + 150 + 0 - 250 = 0,
+    # minute 3 has -180 + 120 = -60, minute 4 has 80 - 80 = 0.
+    assert minutes["ofi"].tolist() == [200, 0, -60, 0]
+    # Row by row: minute 1 has -500 + 200 = -300, minute 2 has 100 - 100 + 250 + 0 - 250 = 0,
+    # minute 3 has 250 - 180 + 120 = 190, minute 4 has 80 - 80 = 0.
+    assert minutes["ofi_by_row"].tolist() == [-300, 0, 190, 0]
+    # Every row counts, the first row of a replaced order included.
+    assert minutes["rows"].tolist() == [3, 5, 3, 2]
+    # Rows whose value state by state is not 0. Minute 2: the rows at 10:01:00 and 10:01:40 and the
+    # second row of message 4 (not its first row, and not the row at 10:01:30, which changes nothing).
+    assert minutes["rows_that_change_the_best_quotes"].tolist() == [1, 3, 2, 2]
+    # Mid price in ticks in force at 10:01 10003 (100.01 and 100.05), at 10:02 10002.5 (100.01 and
+    # 100.04), at 10:03 and at 10:04 10002.5 (100.02 and 100.03).
+    assert np.isnan(minutes["mid_change_ticks"][0])
+    assert minutes["mid_change_ticks"].tolist()[1:] == [-0.5, 0.0, 0.0]
+
+    # Windows of ten seconds, the twelve of the hours kept (10:01:00 to 10:03:00). The two rows of a
+    # replaced order share a window. Only the window of message 7 (10:02:10) differs: -180 against 250 - 180.
+    tens = imbalance.window_table(messages, book, 10)[6:18]
+    assert tens["ofi"].tolist() == [100, 150, 0, 0, -250, 0, 0, -180, 0, 120, 0, 0]
+    assert tens["ofi_by_row"].tolist() == [100, 150, 0, 0, -250, 0, 0, 70, 0, 120, 0, 0]
+    assert tens["rows"].tolist() == [1, 2, 0, 1, 1, 0, 0, 2, 0, 1, 0, 0]
+    assert tens["rows_that_change_the_best_quotes"].tolist() == [1, 1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0]
+
+
+def test_the_summary_counts_replaced_orders_by_row_and_by_message(short_session: Path) -> None:
+    messages, book = replaced_orders_session()
+    save_tables(messages, book, "2019-03-27", "TEST")
+    report = imbalance.run()["days"]["2019-03-27"]["TEST"]
+    assert report["rows_in_regular_session"] == 13
+    # The first rows of messages 2, 4 and 7.
+    assert report["rows_that_do_not_end_a_message"] == 3
+    # The hours kept hold the eight rows from 10:01:00 to 10:02:30.
+    assert report["in_analysis_window"] == {
+        "rows": 8,
+        # State by state: +100, +150, -250, -180 and +120 are not 0.
+        "rows_that_change_the_best_quotes": 5,
+        "sum_of_imbalance_shares": 100 + 0 + 150 + 0 - 250 + 0 - 180 + 120,  # -60
+        "sum_of_imbalance_by_row_shares": 100 - 100 + 250 + 0 - 250 + 250 - 180 + 120,  # 190
+        # Both rows of message 4 (-100 against 0, +250 against +150) and the first row of message 7
+        # (+250 against 0). Its second row has -180 either way.
+        "rows_where_the_two_measures_differ": 3,
+        # Message 7 (70 against -180). Message 4 has 150 either way. Message 2 (-300 against 200)
+        # is stamped 10:00:20, outside the hours kept.
+        "messages_where_the_two_measures_differ": 1,
+    }
+    for seconds in (60, 10):
+        saved = imbalance.load_windows("2019-03-27", "TEST", seconds)
+        pd.testing.assert_frame_equal(saved, imbalance.window_table(messages, book, seconds))
+
+
+def test_the_description_covers_only_the_windows_of_the_hours_kept(short_session: Path) -> None:
+    # In the session with replaced orders the minutes left out (1 and 4) differ from the minutes
+    # kept (2 and 3) in everything described:
+    #                         minute 1   minute 2   minute 3   minute 4
+    #   ofi                      200         0        -60         0
+    #   ofi row by row          -300         0        190         0
+    #   price change, ticks   not known    -0.5        0          0
+    #   depth, shares            280      347.92     238.33     163.33
+    messages, book = replaced_orders_session()
+    save_tables(messages, book, "2019-03-27", "TEST")
+    described = imbalance.run()["days"]["2019-03-27"]["TEST"]["windows"]
+    # Depth (bid size + ask size) / 2. Minute 2: 300 for 15 s, 375 for 25 s, 350 for 20 s, so 20875 / 60.
+    # Minute 3: 350 for 10 s, 315 for 20 s, 150 for 30 s, so 14300 / 60.
+    assert described["60s"] == {
+        "windows": 2,
+        "windows_with_price_change_known": 2,
+        "windows_with_no_imbalance": 1,  # minute 2
+        "windows_with_no_price_change": 1,  # minute 3
+        "windows_where_the_two_measures_differ": 1,  # minute 3
+        "ofi_mean_shares": (0 - 60) / 2,
+        # Sample standard deviation of 0 and -60: the mean is -30, so sqrt((30**2 + 30**2) / (2 - 1)).
+        "ofi_standard_deviation_shares": pytest.approx(1800**0.5),
+        "abs_mid_change_mean_ticks": (0.5 + 0) / 2,
+        "depth_mean_shares": pytest.approx((20875 / 60 + 14300 / 60) / 2),  # 293.125
+    }
+    # The twelve windows of ten seconds kept have 100, 150, -250, -180, 120 and seven times 0.
+    # Sum -60, mean -5. Sum of squares 10000 + 22500 + 62500 + 32400 + 14400 = 141800, so the sum of
+    # squared distances from the mean is 141800 - 12 * 5**2 = 141500, over 12 - 1.
+    # The price changes in three of them: -0.5 at 10:01:40, -0.5 at 10:02:10 and +0.5 at 10:02:30.
+    # Depth: 300, (300 + 375) / 2, 375, 375, 350, 350, 350, 315, 315, 150, 150, 150, which add up to 3517.5.
+    assert described["10s"] == {
+        "windows": 12,
+        "windows_with_price_change_known": 12,
+        "windows_with_no_imbalance": 7,
+        "windows_with_no_price_change": 9,
+        "windows_where_the_two_measures_differ": 1,
+        "ofi_mean_shares": -60 / 12,
+        "ofi_standard_deviation_shares": pytest.approx((141500 / 11) ** 0.5),  # 113.42
+        "abs_mid_change_mean_ticks": 1.5 / 12,
+        "depth_mean_shares": pytest.approx(3517.5 / 12),  # 293.125
+    }
+    assert imbalance.describe_windows(imbalance.window_table(messages, book, 60)) == described["60s"]
+
+
+def test_a_window_table_has_its_own_file_for_each_day_stock_and_length(short_session: Path) -> None:
+    folder = config.PROCESSED_DIR
+    assert imbalance.windows_path("2019-03-27", "AAPL", 10) == folder / "2019-03-27" / "windows" / "AAPL_10s.parquet"
+    assert imbalance.windows_path("2012-06-21", "AAPL", 10) == folder / "2012-06-21" / "windows" / "AAPL_10s.parquet"
+    assert imbalance.windows_path("2019-03-27", "MSFT", 10) == folder / "2019-03-27" / "windows" / "MSFT_10s.parquet"
+    assert imbalance.windows_path("2019-03-27", "AAPL", 60) == folder / "2019-03-27" / "windows" / "AAPL_60s.parquet"
+    assert imbalance.windows_path("2012-06-21", "MSFT", 1) == folder / "2012-06-21" / "windows" / "MSFT_1s.parquet"
+
+
+def test_run_writes_a_table_for_each_day_stock_and_window_length(
+    short_session: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    days, tickers = ("2019-03-27", "2012-06-21"), ("ONE", "TWO")
+    monkeypatch.setattr(config, "DAYS", days)
+    monkeypatch.setattr(config, "TICKERS", tickers)
+    # The worked example four times over, with 0, 100, 200 and 300 more shares at the bid, so that
+    # no two of the four sessions give the same table.
+    messages = messages_at([30, 65, 119.5, 120, 150, 190])
+    books: dict[tuple[str, str], pd.DataFrame] = {}
+    for position, (day, ticker) in enumerate([(day, ticker) for day in days for ticker in tickers]):
+        more = 100 * position
+        books[day, ticker] = book_of([(bid, size + more, ask, ask_size) for bid, size, ask, ask_size in EXAMPLE])
+        save_tables(messages, books[day, ticker], day, ticker)
+    summary = imbalance.run()
+    assert {day: list(stocks) for day, stocks in summary["days"].items()} == {day: list(tickers) for day in days}
+    for seconds in (10, 1, 60):
+        for position, ((day, ticker), book) in enumerate(books.items()):
+            saved = imbalance.load_windows(day, ticker, seconds)
+            assert len(saved) == 240 // seconds
+            # The first depth known is that of the first state: (500 + 300) / 2, and 50 more for each 100 at the bid.
+            assert saved["depth_shares"].dropna().iloc[0] == 400 + 50 * position
+            pd.testing.assert_frame_equal(saved, imbalance.window_table(messages, book, seconds))
+
+
+def test_a_row_at_the_start_of_the_hours_kept_is_inside_and_one_at_the_end_is_not(short_session: Path) -> None:
+    # The hours kept are [10:01:00, 10:03:00). A replaced order has its first row just before
+    # 10:01:00 and its second exactly at 10:01:00. Another row is stamped exactly 10:03:00.
+    states = [
+        (1_000_000, 500, 1_000_500, 300),  # 10:00:30    the first state
+        (999_900, 400, 1_000_500, 300),  # 10:00:59.5  the 500 at 100.00 leave: -500 row by row
+        (1_000_100, 200, 1_000_500, 300),  # 10:01:00    200 arrive at 100.01: +200 either way
+        (1_000_100, 260, 1_000_500, 300),  # 10:03:00    a buy order for 60 joins the bid: +60
+    ]
+    messages = messages_at([30, 59.5, 60, 180], numbers=[1, 2, 2, 3])
+    save_tables(messages, book_of(states), "2019-03-27", "TEST")
+    report = imbalance.run()["days"]["2019-03-27"]["TEST"]
+    assert report["rows_in_regular_session"] == 4
+    assert report["in_analysis_window"] == {
+        "rows": 1,  # the row at 10:01:00 only
+        "rows_that_change_the_best_quotes": 1,
+        "sum_of_imbalance_shares": 200,
+        "sum_of_imbalance_by_row_shares": 200,
+        "rows_where_the_two_measures_differ": 0,
+        # The replaced order has -500 + 200 row by row and +200 state by state. It is counted by
+        # its last row, at 10:01:00, although its first row lies outside.
+        "messages_where_the_two_measures_differ": 1,
+    }
+    minutes = imbalance.load_windows("2019-03-27", "TEST", 60)
+    assert minutes["in_analysis_window"].tolist() == [False, True, True, False]
+    assert minutes["ofi"].tolist() == [0, 200, 0, 60]
+    assert minutes["ofi_by_row"].tolist() == [-500, 200, 0, 60]
+    assert report["windows"]["60s"]["ofi_mean_shares"] == (200 + 0) / 2
+
+
+def test_rows_outside_the_regular_session_are_left_out(short_session: Path) -> None:
+    # The session is [10:00:00, 10:04:00). Prices never move; only the size at the bid changes.
+    states = [
+        (1_000_000, 500, 1_000_500, 300),  # 09:59:30  before the open
+        (1_000_000, 600, 1_000_500, 300),  # 10:00:00  exactly at the open: the first state of the session
+        (1_000_000, 650, 1_000_500, 300),  # 10:01:30  +50
+        (1_000_000, 700, 1_000_500, 300),  # 10:04:00  exactly at the close: outside
+        (1_000_000, 900, 1_000_500, 300),  # 10:04:10  after the close
+    ]
+    messages = messages_at([-30, 0, 90, 240, 250], numbers=[1, 2, 3, 4, 5])
+    save_tables(messages, book_of(states), "2019-03-27", "TEST")
+    report = imbalance.run()["days"]["2019-03-27"]["TEST"]
+    assert report["rows_in_regular_session"] == 2
+    assert report["in_analysis_window"]["rows"] == 1
+    assert report["in_analysis_window"]["sum_of_imbalance_shares"] == 50
+    minutes = imbalance.load_windows("2019-03-27", "TEST", 60)
+    # The row at 10:00:00 has no state before it in the session, so it adds nothing (not 600 - 500),
+    # and no mid price is known as the first minute begins, although a row was stamped before it.
+    assert minutes["ofi"].tolist() == [0, 50, 0, 0]
+    assert minutes["rows"].tolist() == [1, 1, 0, 0]
+    assert np.isnan(minutes["mid_start_ticks"][0]) and np.isnan(minutes["mid_change_ticks"][0])
+    assert minutes["mid_change_ticks"].tolist()[1:] == [0.0, 0.0, 0.0]
+    assert minutes["seconds_quoted"].tolist() == [60.0, 60.0, 60.0, 60.0]
+    # Depth: (600 + 300) / 2 from the open until 10:01:30, then (650 + 300) / 2 to the end of the session.
+    assert minutes["depth_shares"].tolist() == [450.0, (450 + 475) / 2, 475.0, 475.0]
+
+
+def test_the_line_main_prints_for_a_stock(short_session: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    save_tables(*replaced_orders_session(), "2019-03-27", "TEST")
+    imbalance.main()
+    # Of the twelve windows of ten seconds kept, the price does not change in 9, while the imbalance
+    # is 0 in 7. Their standard deviation is sqrt(141500 / 11) = 113.42; that of the two windows of
+    # sixty seconds is 42.43 (test_the_description_covers_only_the_windows_of_the_hours_kept has the sums).
+    assert capsys.readouterr().out.splitlines() == [
+        "2019-03-27",
+        "  TEST: 12 windows of 10s, imbalance standard deviation 113 shares, "
+        "no price change in 9, the two measures differ in 1",
+        f"written to {imbalance.summary_path()}",
+    ]

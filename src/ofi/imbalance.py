@@ -53,9 +53,15 @@ main measure here therefore compares the book after one message with the book
 after the next (`imbalance_by_state`). Applying the formula to every row
 instead (`imbalance_by_row`) is kept beside it, and the two differ only when
 the half-way book has another best price than the books around it: with the
-price unchanged, (q1 - q0) + (q2 - q1) = q2 - q0 either way. LOBSTER's files
-do not say which of their rows belong to one replaced order, so on that day
-the two measures are the same thing.
+price unchanged, (q1 - q0) + (q2 - q1) = q2 - q0 either way. The summary counts
+both the rows and the messages for which the two differ: a replacement at an
+unchanged price has two rows that differ and a total that does not.
+
+LOBSTER's files do not say which of their rows belong to one replaced order,
+so on 21 June 2012 every row is taken as a state and the two measures are the
+same thing. The two days are therefore not measured quite alike: the measure
+of 2012 corresponds to the row-by-row measure of 2019. ofi.regressions fits
+the 2019 regressions with both, so that the days can be compared like for like.
 
 Windows
 -------
@@ -66,9 +72,11 @@ The regular session is cut into windows [start, end) of equal length. For each:
 
 "In force at t" means set by the last event strictly before t (ofi.session),
 so the events that make up a window's imbalance are exactly the events that
-move the quotes from its opening state to its closing state. The first event
-of the session has no state before it and contributes nothing. Depth is the
-time-weighted average over the window of (q_b + q_a) / 2.
+move the quotes from its opening state to its closing state. The tables are
+cut to the regular session before anything is computed (ofi.session says
+why), so the first event of the session is given no state before it and
+contributes nothing. Depth is the time-weighted average over the window of
+(q_b + q_a) / 2.
 """
 
 from __future__ import annotations
@@ -173,6 +181,15 @@ def imbalance_by_state(messages: pd.DataFrame, book: pd.DataFrame) -> np.ndarray
     return result
 
 
+def message_totals(messages: pd.DataFrame, values: np.ndarray) -> np.ndarray:
+    """Add `values` (one per row) up over the rows of each message. One total per message, in order."""
+    first_rows = np.flatnonzero(np.concatenate([[True], ends_a_message(messages)[:-1]]))
+    if len(values) == 0:
+        return np.zeros(0, dtype=np.int64)
+    totals: np.ndarray = np.add.reduceat(np.asarray(values, dtype=np.int64), first_rows)
+    return totals
+
+
 def window_edges(seconds: int) -> np.ndarray:
     """The start of every window of the regular session, and the session's end, in nanoseconds."""
     open_ns, close_ns = regular_hours_ns()
@@ -260,6 +277,13 @@ def run() -> dict[str, Any]:
                     "sum_of_imbalance_shares": int(by_state[kept].sum()),
                     "sum_of_imbalance_by_row_shares": int(by_row[kept].sum()),
                     "rows_where_the_two_measures_differ": int((by_state[kept] != by_row[kept]).sum()),
+                    # A message is counted by the time of its last row, which carries its by-state value.
+                    "messages_where_the_two_measures_differ": int(
+                        (
+                            (message_totals(messages, by_state) != message_totals(messages, by_row))
+                            & kept[ends_a_message(messages)]
+                        ).sum()
+                    ),
                 },
                 "windows": {},
             }
