@@ -1,7 +1,7 @@
 """Tests for the minute-by-minute picture of the session.
 
 The session here is four minutes long, [10:00:00, 10:04:00), with one minute
-left out at each end, and the day is seven events written out by hand.
+left out at each end, and the day is eight events written out by hand.
 """
 
 from __future__ import annotations
@@ -15,28 +15,31 @@ import pandas as pd
 import pytest
 
 from ofi import config, profile
+from ofi.book import EMPTY_ASK_PRICE as NA
 from ofi.book import EMPTY_BID_PRICE as NB
 from ofi.days import save_tables
 
 TEN = 36_000 * 10**9  # 10:00:00
 SECOND = 10**9
-NEW, DELETE, EXECUTION, HIDDEN = 1, 3, 4, 5
+NEW, DELETE, EXECUTION, HIDDEN, CROSS = 1, 3, 4, 5, 6
 BUY, SELL = 1, -1
+Rows = list[tuple[tuple[int, ...], tuple[int, ...]]]
 
 # (seconds after 10:00:00, event, size, price, direction), then the book after it:
 # (best ask, its size, best bid, its size).                    spread  depth   mid (ticks)
-DAY = [
+DAY: Rows = [
     ((-30, NEW, 100, 100_000, BUY), (100_200, 300, 100_000, 100)),  # 2     200   1001.0
     ((15, NEW, 100, 100_100, SELL), (100_100, 100, 100_000, 100)),  # 1     100   1000.5
     ((75, EXECUTION, 100, 100_100, SELL), (100_200, 300, 100_000, 100)),  # 2     200   1001.0
     ((90, HIDDEN, 50, 100_100, SELL), (100_200, 300, 100_000, 100)),  # 2     200   1001.0
+    ((100, CROSS, 5_000, 100_150, 0), (100_200, 300, 100_000, 100)),  # an auction trade: the book stays
     ((150, EXECUTION, 40, 100_000, BUY), (100_200, 300, 100_000, 60)),  # 2     180   1001.0
     ((200, DELETE, 60, 100_000, BUY), (100_200, 300, NB, 0)),  # no bid: nothing is quoted
     ((230, NEW, 500, 100_100, BUY), (100_200, 300, 100_100, 500)),  # 1     400   1001.5
 ]
 
 
-def tables(rows: list[tuple[tuple[int, ...], tuple[int, ...]]]) -> tuple[pd.DataFrame, pd.DataFrame]:
+def tables(rows: Rows) -> tuple[pd.DataFrame, pd.DataFrame]:
     messages = pd.DataFrame([row[0] for row in rows], columns=["seconds", "event", "size", "price", "direction"])
     messages.insert(0, "time_ns", TEN + SECOND * messages.pop("seconds"))
     messages.insert(2, "order_id", 1 + np.arange(len(rows)))
@@ -95,6 +98,7 @@ def test_each_minute_of_the_hand_written_day(short_session: Path) -> None:
     assert minutes["depth_shares"].tolist() == pytest.approx([125, 175, 190, 760 / 3])
     assert minutes["executions"].tolist() == [0, 1, 1, 0]
     assert minutes["shares_executed"].tolist() == [0, 100, 40, 0]
+    # The trade against a hidden order at 10:01:30 is counted here. The auction trade at 10:01:40 is not.
     assert minutes["hidden_executions"].tolist() == [0, 1, 0, 0]
     # The mid price in force at 10:00, 10:01, ..., 10:04 is 1001, 1000.5, 1001, 1001, 1001.5 ticks.
     assert minutes["mid_change_ticks"].tolist() == [-0.5, 0.5, 0.0, 0.5]
@@ -162,6 +166,54 @@ def test_a_day_whose_first_row_comes_after_the_open(short_session: Path) -> None
     assert summary["relative_to_kept"]["first_part"]["spread_ticks"] == pytest.approx(1 / 1.875)
 
 
+# A session of five minutes, [10:00:00, 10:05:00), of which the middle three are kept.
+# For part of that time nothing is quoted, and the mid price moves by 0, 1 and 5 ticks.
+#                                                                                   spread  depth   mid
+PARTLY_QUOTED: Rows = [
+    ((10, NEW, 100, 100_000, BUY), (100_400, 300, 100_000, 100)),  # 4     200   1002
+    ((80, EXECUTION, 100, 100_000, BUY), (100_400, 300, NB, 0)),  # the whole bid trades: no quote
+    ((110, NEW, 100, 100_000, BUY), (100_400, 300, 100_000, 100)),  # 4     200   1002
+    ((150, NEW, 500, 100_200, BUY), (100_400, 300, 100_200, 500)),  # 2     400   1003
+    ((195, EXECUTION, 300, 100_400, SELL), (NA, 0, 100_200, 500)),  # the whole ask trades: no quote
+    ((200, NEW, 100, 101_400, SELL), (101_400, 100, 100_200, 500)),  # 12    300   1008
+]
+
+
+def test_a_period_is_averaged_over_the_time_quoted_and_moves_are_averaged_not_ranked(
+    short_session: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(config, "MARKET_CLOSE_S", 36_300)  # 10:05:00
+    messages, book = tables(PARTLY_QUOTED)
+    minutes = profile.interval_profile(messages, book, profile.minute_edges())
+    # 10:01: quoted for 20 s and for 10 s, at a spread of 4.         10:02: 4 for 30 s, then 2 for 30 s.
+    # 10:03: 2 for 15 s, nothing for 5 s, then 12 for 40 s: (2 x 15 + 12 x 40) / 55 = 510 / 55.
+    assert minutes["seconds_quoted"].tolist() == pytest.approx([50, 30, 60, 55, 60])
+    assert minutes["spread_ticks"].tolist() == pytest.approx([4, 4, 3, 510 / 55, 12])
+    assert minutes["depth_shares"].tolist() == pytest.approx([200, 200, 300, 18_000 / 55, 300])
+    # The mid price at 10:01, 10:02, 10:03, 10:04 and 10:05 is 1002, 1002, 1003, 1008 and 1008 ticks.
+    assert math.isnan(minutes["mid_change_ticks"][0])
+    assert minutes["mid_change_ticks"].tolist()[1:] == [0.0, 1.0, 5.0, 0.0]
+
+    kept = profile.period_summary(messages, book, minutes)["kept"]
+    assert (kept["from"], kept["to"], kept["minutes"]) == ("10:01:00.000000000", "10:04:00.000000000", 3)
+    # The three minutes as one stretch, quoted for 30 + 60 + 55 = 145 s:
+    #   spread (4 x 60 + 2 x 45 + 12 x 40) / 145 = 810 / 145 = 5.59
+    #   depth  (200 x 60 + 400 x 45 + 300 x 40) / 145 = 42,000 / 145 = 289.7
+    # The plain average of the three minutes would be 5.42 and 275.8: it would count the half
+    # minute quoted at 10:01 as much as the whole minute at 10:02.
+    assert kept["seconds_quoted"] == pytest.approx(145)
+    assert kept["spread_ticks"] == pytest.approx(810 / 145)
+    assert kept["depth_shares"] == pytest.approx(42_000 / 145)
+    assert kept["spread_ticks"] != pytest.approx((4 + 3 + 510 / 55) / 3)
+    # Two trades and 400 shares in three minutes.
+    assert (kept["executions"], kept["shares_executed"]) == (2, 400)
+    assert kept["executions_per_minute"] == pytest.approx(2 / 3)
+    assert kept["shares_executed_per_minute"] == pytest.approx(400 / 3)
+    # The moves of 0, 1 and 5 ticks average 2. The middle one of them is 1.
+    assert kept["minutes_with_mid_change_known"] == 3
+    assert kept["abs_mid_change_ticks_per_minute"] == pytest.approx(2.0)
+
+
 def test_unknown_values_and_zero_bases_give_no_ratio() -> None:
     assert profile.ratio(3.0, 2.0) == 1.5
     assert profile.ratio(0.0, 2.0) == 0.0
@@ -170,9 +222,13 @@ def test_unknown_values_and_zero_bases_give_no_ratio() -> None:
     assert profile.ratio(3.0, None) is None
     assert profile.known(float("nan")) is None
     assert profile.known(np.float64(2.5)) == 2.5
+    assert profile.known(0.0) == 0.0  # zero is a value, not "unknown"
     assert profile.median_of_known([3.0, None, 1.0, 2.0]) == 2.0
     assert profile.median_of_known([4.0, None, 1.0]) == 2.5
     assert profile.median_of_known([None, None]) is None
+    # The middle value, not the average (4.33 and 4) and not the first or the last.
+    assert profile.median_of_known([10.0, None, 1.0, 2.0]) == 2.0
+    assert profile.median_of_known([1.0, None, 2.0, 9.0]) == 2.0
 
 
 def test_run_writes_the_table_the_summary_and_the_figure(short_session: Path) -> None:
@@ -229,3 +285,103 @@ def test_run_writes_the_table_the_summary_and_the_figure(short_session: Path) ->
     # The summary on disk is what run() returned, and the figure is a PNG image.
     assert json.loads((short_session / "results" / "session_profile.json").read_text()) == summary
     assert (short_session / "figures" / "session_profile.png").read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+def stock_day(first_trade_second: int) -> Rows:
+    """DAY without its hidden trade and its auction trade, and with its first trade at another time."""
+    rows = [row for row in DAY if row[0][1] not in (HIDDEN, CROSS)]
+    (_, *rest), book = rows[2]
+    rows[2] = ((first_trade_second, *rest), book)
+    return rows
+
+
+def test_each_stock_is_measured_on_its_own_and_the_middle_stock_is_reported(
+    short_session: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(config, "TICKERS", ("AAA", "BBB", "CCC"))
+    # The sell order at 10.01 trades 75, 105 or 90 seconds into the session. Of the 120 seconds
+    # kept, the spread is then 1 tick for 15, 45 or 30 and 2 ticks for the rest:
+    #   (1 x 15 + 2 x 105) / 120 = 1.875     (1 x 45 + 2 x 75) / 120 = 1.625     (1 x 30 + 2 x 90) / 120 = 1.75
+    # The second day gives the three times to the stocks in another order.
+    seconds = {
+        "2019-03-27": {"AAA": 75, "BBB": 105, "CCC": 90},
+        "2012-06-21": {"AAA": 90, "BBB": 75, "CCC": 105},
+    }
+    for day, stocks in seconds.items():
+        for ticker, second in stocks.items():
+            save_tables(*tables(stock_day(second)), day, ticker)
+
+    summary = profile.run()
+    kept_spread = {
+        day: {ticker: stock["kept"]["spread_ticks"] for ticker, stock in report["stocks"].items()}
+        for day, report in summary["days"].items()
+    }
+    assert kept_spread == {
+        "2019-03-27": {"AAA": pytest.approx(1.875), "BBB": pytest.approx(1.625), "CCC": pytest.approx(1.75)},
+        "2012-06-21": {"AAA": pytest.approx(1.75), "BBB": pytest.approx(1.875), "CCC": pytest.approx(1.625)},
+    }
+    # Depth over the kept period: 100 shares until the trade, 200 until 10:02:30, then 180.
+    first_day = summary["days"]["2019-03-27"]["stocks"]
+    assert [first_day[ticker]["kept"]["depth_shares"] for ticker in ("AAA", "BBB", "CCC")] == pytest.approx(
+        [182.5, 157.5, 170.0]
+    )
+    for day in ("2019-03-27", "2012-06-21"):
+        medians = summary["days"][day]["median_across_stocks_relative_to_kept"]
+        # In the first minute every stock is quoted at 1 tick with 100 shares: 1/1.875, 1/1.625 and
+        # 1/1.75 of its own spread. The middle one is 1/1.75 = 0.571 (the average would be 0.573).
+        assert medians["first_part"]["spread_ticks"] == pytest.approx(1 / 1.75)
+        assert medians["first_part"]["depth_shares"] == pytest.approx(100 / 170)
+        assert medians["first_part"]["shares_executed_per_minute"] == 0.0
+        assert medians["first_part"]["abs_mid_change_ticks_per_minute"] is None  # known for no stock
+        # In the last minute every stock has a spread of 5/3 ticks and a depth of 760/3 shares.
+        assert medians["last_part"]["spread_ticks"] == pytest.approx((5 / 3) / 1.75)
+        assert medians["last_part"]["depth_shares"] == pytest.approx((760 / 3) / 170)
+        assert medians["last_part"]["abs_mid_change_ticks_per_minute"] == 2.0
+
+    # The table has every stock's four minutes, day by day and stock by stock.
+    table = pd.read_csv(short_session / "results" / "session_profile.csv", dtype={"minute": str})
+    assert table["day"].tolist() == ["2019-03-27"] * 12 + ["2012-06-21"] * 12
+    assert table["ticker"].tolist() == (["AAA"] * 4 + ["BBB"] * 4 + ["CCC"] * 4) * 2
+    # The minute from 10:01: a spread of 1 tick for 15, 45 or 30 seconds, and 2 ticks for the rest.
+    second_minute = table[table["minute"] == "10:01"]["spread_ticks"].tolist()
+    assert second_minute == pytest.approx([1.75, 1.25, 1.5, 1.5, 1.75, 1.25])
+
+
+def test_main_prints_each_left_out_period_against_the_hours_kept(
+    short_session: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    save_tables(*tables(DAY), "2019-03-27", "TEST")
+    save_tables(*tables(DAY[1:]), "2012-06-21", "TEST")
+    profile.main()
+    printed = capsys.readouterr().out.splitlines()
+    # First minute: spread 1 against 1.875, depth 100 against 182.5, no trade, and no move known.
+    first_minute = (
+        "  10:00-10:01 relative to the hours kept (median of the stocks): spread_ticks x0.53, depth_shares x0.55, "
+        "shares_executed_per_minute x0.00, executions_per_minute x0.00, abs_mid_change_ticks_per_minute unknown"
+    )
+    # Last minute: spread 5/3 against 1.875, depth 760/3 against 182.5, a move of 0.5 against 0.25.
+    last_minute = (
+        "  10:03-10:04 relative to the hours kept (median of the stocks): spread_ticks x0.89, depth_shares x1.39, "
+        "shares_executed_per_minute x0.00, executions_per_minute x0.00, abs_mid_change_ticks_per_minute x2.00"
+    )
+    assert printed[:6] == ["2019-03-27", first_minute, last_minute, "2012-06-21", first_minute, last_minute]
+    assert printed[6].startswith("written to ") and printed[6].endswith("session_profile.png")
+    assert len(printed) == 7
+
+
+def test_a_table_that_cannot_be_written_leaves_the_earlier_one_whole(
+    short_session: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    save_tables(*tables(DAY), "2019-03-27", "TEST")
+    save_tables(*tables(DAY[1:]), "2012-06-21", "TEST")
+    profile.run()
+    earlier = profile.csv_path().read_bytes()
+
+    def interrupted(self: pd.DataFrame, destination: Path, **settings: object) -> None:
+        Path(destination).write_text("day,ticker,minute\n2019-03-27,TE")
+        raise OSError("the disk is full")
+
+    monkeypatch.setattr(pd.DataFrame, "to_csv", interrupted)
+    with pytest.raises(OSError, match="the disk is full"):
+        profile.run()
+    assert profile.csv_path().read_bytes() == earlier  # the table under the final name is untouched
