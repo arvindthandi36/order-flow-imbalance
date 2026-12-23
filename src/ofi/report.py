@@ -27,7 +27,7 @@ names in data/manifest.json do); a table function has to read those.
 
 What is and is not filled in: every number quoted to digits, and every count
 ("7 of the 10"). Plain statements in the templates that sum the numbers up
-in words ("tight", "the direction is confirmed") are written by hand and
+in words ("tight", "the direction is confirmed") are fixed text and
 were checked against the results; they would not change by themselves if
 the data did.
 """
@@ -374,54 +374,200 @@ def low_to_high(values: list[float], spec: str) -> str:
     return f"{format(min(values), spec)} to {format(max(values), spec)}"
 
 
-def quantlab_table(results: Results) -> str:
-    """The one results table of the simulated exchange, beside the five stocks of the main day.
+POLICY_NAMES: dict[str, str] = {"fixed": "fixed quotes", "inventory": "inventory-aware quotes"}
+SETS: tuple[str, ...] = ("long_sessions", "study")
+REAL_RULE: str = "rule_of_the_real_data"
+EXTENDED_RULE: str = "empty_side_counted_as_no_shares"
+SENDERS: dict[str, str] = {
+    "market_maker": "the market maker's re-placed quotes",
+    "noise_arrival": "noise traders' limit orders",
+    "informed_arrival": "informed traders' orders",
+    "liquidity_arrival": "liquidity traders' market orders",
+}
 
-    The right-hand column gives the lowest and the highest of the five stocks
-    over the hours kept.
+
+def study_policies(results: Results, which: str = "long_sessions") -> dict[str, Any]:
+    """The quoting policies of one set of simulated sessions: "long_sessions" or "study"."""
+    return dict(results.at("quantlab", which, "policies"))
+
+
+def study_line(policy: dict[str, Any], length: int, rule: str) -> dict[str, Any]:
+    line = dict(policy["windows"][f"{length}s"][rule])
+    if not line.get("fitted"):
+        raise ValueError(f"the simulated exchange has no fitted line for {length} second windows under {rule}")
+    return line
+
+
+def each_policy(results: Results, value: Any, form: str, which: str = "long_sessions") -> str:
+    """One value per quoting policy, in the order the results give them: "0.622 (fixed quotes) and 0.632 (...)"."""
+    policies = study_policies(results, which)
+    return listed([f"{value(policy):{form}} ({POLICY_NAMES[name]})" for name, policy in policies.items()])
+
+
+def spanned(values: list[float], spec: str) -> str:
+    """Lowest to highest, or the one value if they all print the same."""
+    low, high = format(min(values), spec), format(max(values), spec)
+    return low if low == high else f"{low} to {high}"
+
+
+def quantlab_table(results: Results) -> str:
+    """The results table of the simulated exchange: each set of sessions and quoting policy, then the real market.
+
+    Ten second windows. The last row gives the lowest and the highest of the
+    five stocks of the main day over the hours kept.
     """
-    run = results.at("quantlab", "run")
     tickers = stocks_of(results, MAIN_DAY)
     fits = [line_of(results, MAIN_DAY, ticker, 10, "same_window") for ticker in tickers]
     kept = [results.at("session_profile", "days", MAIN_DAY, "stocks", ticker, "kept") for ticker in tickers]
-    events = [
-        results.at("day_checks", "days", MAIN_DAY, "stocks", ticker, "analysis_window", "events_by_type")
-        for ticker in tickers
-    ]
     seconds = [period["minutes"] * 60 for period in kept]
-    rows_kept = [results.at("imbalance", "days", MAIN_DAY, ticker, "in_analysis_window", "rows") for ticker in tickers]
-    simulated = run["windows"]["10s"]
-    if simulated["fitted"]:
-        line = f"slope {simulated['slope_ticks_per_share']:.4f} ticks per share, R² {simulated['r_squared']:.3f}"
-    else:
-        line = f"no line: {simulated['reason']}"
-
-    def usable(length: int) -> str:
-        """Lowest and highest over the stocks of: windows with both numbers, of the windows that fit."""
-        fitted = [line_of(results, MAIN_DAY, ticker, length, "same_window")["windows"] for ticker in tickers]
-        return f"{low_to_high(fitted, ',d')} of {seconds[0] // length:,}"
-
-    orders = run["events"] - run["events_by_kind"].get("latent_update", 0)
-    rows = [
-        ["Seconds of trading measured", f"{run['session_seconds']:g}", f"{seconds[0]:,}"],
-        ["New limit orders a second", f"{run['limit_orders_submitted'] / run['session_seconds']:.1f}",
-         low_to_high([count["new_order"] / length for count, length in zip(events, seconds)], ".1f")],
-        ["Trades with displayed orders", f"{run['trades']}",
-         low_to_high([period["executions"] for period in kept], ",d")],
-        ["Share of the time with both a bid and an ask", f"{run['share_of_time_with_bid_and_ask']:.1%}",
-         low_to_high([period["seconds_quoted"] / length for period, length in zip(kept, seconds)], ".1%")],
-        ["Order events with an imbalance defined", f"{run['events_with_imbalance_defined']} of {orders}",
-         f"all of {low_to_high(rows_kept, ',d')} rows"],
-        ["10 second windows with imbalance and price change",
-         f"{simulated['windows_with_both']} of {simulated['whole_windows_in_the_session']}", usable(10)],
-        ["1 second windows with imbalance and price change",
-         f"{run['windows']['1s']['windows_with_both']} of {run['windows']['1s']['whole_windows_in_the_session']}",
-         usable(1)],
-        ["Price change on imbalance, 10 second windows", line,
-         "R² " + low_to_high([fit["r_squared"] for fit in fits], ".3f")],
-    ]
-    header = ["", "QuantLab, default settings", f"Nasdaq, {DAY_NAMES[MAIN_DAY]}, five stocks, hours kept"]
+    rows = []
+    for which in SETS:
+        length = results.at("quantlab", which, "session_seconds")
+        for name, policy in study_policies(results, which).items():
+            first, second = study_line(policy, 10, REAL_RULE), study_line(policy, 10, EXTENDED_RULE)
+            rows.append([
+                f"QuantLab, {policy['sessions']:,} sessions of {length} s, {POLICY_NAMES[name]}",
+                f"{policy['share_of_time_with_bid_and_ask']:.1%}",
+                f"{policy['average_depth_shares']:.2f}",
+                f"{first['windows_with_both']:,} of {first['whole_windows_in_all_sessions']:,}",
+                f"{first['slope_ticks_per_share']:.4f}",
+                f"{first['slope_times_average_depth']:.3f}",
+                f"{first['r_squared']:.3f} {interval(first['r_squared_interval_95'], '.3f')}",
+                f"{second['windows_with_both']:,}",
+                f"{second['slope_times_average_depth']:.3f}",
+                f"{second['r_squared']:.3f}",
+            ])
+    rows.append([
+        f"Nasdaq, {DAY_NAMES[MAIN_DAY]}, five stocks, hours kept",
+        spanned([period["seconds_quoted"] / length for period, length in zip(kept, seconds)], ".1%"),
+        low_to_high([fit["average_depth_shares"] for fit in fits], ",.1f"),
+        f"{spanned([fit['windows'] for fit in fits], ',d')} of {seconds[0] // 10:,}",
+        low_to_high([fit["slope_ticks_per_share"] for fit in fits], ".5f"),
+        low_to_high([fit["slope_times_average_depth"] for fit in fits], ".3f"),
+        low_to_high([fit["r_squared"] for fit in fits], ".3f"),
+        "the same windows",
+        "the same",
+        "the same",
+    ])
+    header = ["", "Time with a bid and an ask", "Average depth (shares a side)", "Windows used",
+              "Slope (ticks per share)", "Slope × depth", "R² [95% interval]", "Empty side as no shares: windows",
+              "Empty side as no shares: slope × depth", "Empty side as no shares: R²"]
     return markdown_table(header, rows, right_from=1)
+
+
+def quantlab_comparison(results: Results) -> str:
+    """The simulated and the real R² and slope times depth at 10 seconds, by the rule of the real data."""
+    fits = [line_of(results, MAIN_DAY, ticker, 10, "same_window") for ticker in stocks_of(results, MAIN_DAY)]
+    values = [fit["r_squared"] for fit in fits]
+    products = [fit["slope_times_average_depth"] for fit in fits]
+
+    def of(key: str, which: str) -> str:
+        return each_policy(results, lambda p: study_line(p, 10, REAL_RULE)[key], ".3f", which)
+
+    return (
+        f"R² is {of('r_squared', 'long_sessions')} in the long sessions and {of('r_squared', 'study')} in the study's "
+        f"own, against {low_to_high(values, '.3f')} for the five stocks on {DAY_NAMES[MAIN_DAY]} (average "
+        f"{sum(values) / len(values):.3f}). The slope times the average depth is "
+        f"{of('slope_times_average_depth', 'long_sessions')} in the long sessions and "
+        f"{of('slope_times_average_depth', 'study')} in the study's own, against {low_to_high(products, '.3f')} for "
+        f"the five stocks"
+    )
+
+
+def quantlab_one_sided(results: Results) -> str:
+    """How often the simulated book lacks a side, and what the two rules for those instants give, per set."""
+    parts = []
+    for which, name in (("long_sessions", "In the long sessions"), ("study", "In the study's own sessions")):
+        def of(value: Any, form: str, which: str = which) -> str:
+            return each_policy(results, value, form, which)
+
+        first = next(iter(study_policies(results, which).values()))
+        whole = first["windows"]["10s"][REAL_RULE]["whole_windows_in_all_sessions"]
+        parts.append(
+            f"{name} the book lacks a bid or an ask for {of(lambda p: 1 - p['share_of_time_with_bid_and_ask'], '.1%')}"
+            f" of the time; of {whole:,} ten-second windows the rule of the real data keeps "
+            f"{of(lambda p: p['windows']['10s'][REAL_RULE]['windows_with_both'], ',d')} and the extension "
+            f"{of(lambda p: p['windows']['10s'][EXTENDED_RULE]['windows_with_both'], ',d')}; the standard deviation "
+            f"of the price change in the windows kept is "
+            f"{of(lambda p: study_line(p, 10, REAL_RULE)['price_change_standard_deviation_ticks'], '.2f')} ticks by "
+            f"the first rule and "
+            f"{of(lambda p: study_line(p, 10, EXTENDED_RULE)['price_change_standard_deviation_ticks'], '.2f')} by the "
+            f"second"
+        )
+    return ". ".join(parts)
+
+
+def quantlab_other_lengths(results: Results) -> str:
+    """R² of the long sessions at 1 and 60 seconds, by the rule of the real data, beside the five stocks."""
+    parts = []
+    for length in (1, 60):
+        real = [line_of(results, MAIN_DAY, ticker, length, "same_window")["r_squared"]
+                for ticker in stocks_of(results, MAIN_DAY)]
+        simulated = each_policy(results, lambda p, length=length: study_line(p, length, REAL_RULE)["r_squared"], ".3f")
+        parts.append(f"at {length} second{'s' if length > 1 else ''} R² is {simulated}, against "
+                     f"{low_to_high(real, '.3f')} for the five stocks")
+    return "; ".join(parts)
+
+
+def quantlab_orders(results: Results) -> str:
+    """Orders a second in the study's sessions, by who sent them, for each policy."""
+    parts = []
+    for name, policy in study_policies(results, "study").items():
+        rates = policy["orders_per_second_by_sender"]
+        unknown = set(rates) - set(SENDERS)
+        if unknown:
+            raise ValueError(f"orders from senders with no name here: {sorted(unknown)}")
+        parts.append(f"with {POLICY_NAMES[name]}, " + listed(
+            [f"{rates[sender]:.2f} {SENDERS[sender]}" for sender in SENDERS if sender in rates]))
+    return "; ".join(parts)
+
+
+def quantlab_sessions(results: Results) -> str:
+    """Which sessions were run and whether each of the study's own is the one the study recorded."""
+    study, long = results.at("quantlab", "study"), results.at("quantlab", "long_sessions")
+    policies = study_policies(results, "study")
+    first, first_long = next(iter(policies.values())), next(iter(study_policies(results).values()))
+    matched = sum(policy["sessions_with_the_number_of_events_the_study_recorded"] for policy in policies.values())
+    total = sum(policy["sessions"] for policy in policies.values())
+    return (
+        f"the {first['sessions']:,} sessions of {study['session_seconds']} seconds that the study registered for "
+        f"its evaluation (seeds from `{study['source']['registration_file']}`), and {first_long['sessions']} long "
+        f"sessions of {long['session_seconds']} seconds with the first {first_long['sessions']} of those seeds and "
+        f"nothing but the length of the session changed. Each is run under both of the study's quoting policies. "
+        f"{matched:,} of the {total:,} runs of the study's own sessions have exactly the number of events the study "
+        f"recorded for them, which checks the seeds, the arrival rates and the length, though not the quoting policy"
+    )
+
+
+def quantlab_default(results: Results) -> str:
+    """The default run, in one sentence."""
+    run = results.at("quantlab", "run")
+    return (
+        f"With no settings at all, `run_simulation()` gives one session of {run['session_seconds']:g} seconds and "
+        f"{run['orders_submitted']} orders with no market maker, in which the book has a bid and an ask together "
+        f"in {run['states_with_bid_and_ask']} of {run['events']} states, so no line can be fitted to it"
+    )
+
+
+def key_results(results: Results) -> str:
+    """The headline results as a short list, every number from the results files."""
+    fits = all_fits(results, "next_window")
+    across = {day: results.at("regressions", "days", day, "depth_relation", "across_stocks") for day in DAY_NAMES}
+    within = {day: results.at("regressions", "days", day, "depth_relation", "within_stocks") for day in DAY_NAMES}
+    bullets = [
+        f"**Books.** The order books of {len(stocks_of(results, MAIN_DAY))} stocks were rebuilt from a Nasdaq "
+        f"ITCH file of {results.at('order_books', 'file', 'total_messages'):,} messages and checked: "
+        f"{day_check_sentence(results).split(';')[0]}.",
+        f"**Same window.** Price change on order flow imbalance in 10 second windows: {r_squared_summary(results)}. "
+        f"The 95% interval of the slope is wholly above zero for {slope_signs(results)} stock-days.",
+        "**Depth.** The slope falls as depth rises. Fitting slope = c / depth^λ, λ is "
+        + listed([f"{across[day]['lam']:.2f} across the five stocks and {within[day]['lam']:.2f} within stocks on "
+                  f"{name}" for day, name in DAY_NAMES.items()]) + ".",
+        f"**Next window.** The imbalance of one window explains at most "
+        f"{max(fit['r_squared'] for fit in fits):.4f} of the variance of the next window's price change, over "
+        f"{len(fits)} stock-days.",
+    ]
+    return "\n".join(f"* {bullet}" for bullet in bullets)
 
 
 def depth_within_stocks(results: Results) -> str:
@@ -559,6 +705,13 @@ TABLES: dict[str, Callable[[Results], str]] = {
     "next_window_counts": next_window_counts,
     "depth_law": depth_law,
     "quantlab": quantlab_table,
+    "quantlab_comparison": quantlab_comparison,
+    "quantlab_one_sided": quantlab_one_sided,
+    "quantlab_other_lengths": quantlab_other_lengths,
+    "quantlab_orders": quantlab_orders,
+    "quantlab_sessions": quantlab_sessions,
+    "quantlab_default": quantlab_default,
+    "key_results": key_results,
     "depth_within_stocks": depth_within_stocks,
     "slope_signs": slope_signs,
     "half_hour_signs": half_hour_signs,

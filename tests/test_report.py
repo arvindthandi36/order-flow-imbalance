@@ -535,72 +535,502 @@ def test_the_cv_line_averages_the_stocks_of_the_main_day_only() -> None:
     )
 
 
-def simulated_and_real(ten_second_line: dict[str, Any]) -> Saved:
-    """A run of one minute on the simulated exchange, and two stocks over ten minutes of the main day."""
-    run = {
-        "session_seconds": 60.0,
-        "events": 500,
-        "events_by_kind": {"latent_update": 100, "noise_arrival": 400},  # so 400 of the events are orders
-        "orders_submitted": 400,
-        "limit_orders_submitted": 300,  # 300 / 60 = 5.0 a second
-        "trades": 45,
-        "share_of_time_with_bid_and_ask": 0.125,
-        "events_with_imbalance_defined": 37,
-        "windows": {
-            "10s": {"windows_with_both": 2, "whole_windows_in_the_session": 6, **ten_second_line},
-            "1s": {"windows_with_both": 20, "whole_windows_in_the_session": 60},
-        },
+def simulated_line(used: int, whole: int, slope: float, slope_interval: list[float], r_squared: float,
+                   r_squared_interval: list[float], product: float, deviation: float) -> dict[str, Any]:
+    """A fitted line through the pooled windows of the simulated sessions, as ofi.quantlab_run saves it."""
+    return {
+        "fitted": True, "windows_with_both": used, "whole_windows_in_all_sessions": whole,
+        "slope_ticks_per_share": slope, "slope_interval_95": slope_interval, "r_squared": r_squared,
+        "r_squared_interval_95": r_squared_interval, "slope_times_average_depth": product,
+        "price_change_standard_deviation_ticks": deviation,
     }
 
-    def stock(windows_10: int, windows_1: int, r_squared: float) -> dict[str, Any]:
-        return {"windows": {"10s": {"same_window": {"windows": windows_10, "r_squared": r_squared}},
-                            "1s": {"same_window": {"windows": windows_1, "r_squared": 0.0}}}}
 
-    # Ten minutes are 600 seconds: 60 windows of ten seconds and 600 of one.
+REAL, EXTENDED = "rule_of_the_real_data", "empty_side_counted_as_no_shares"
+
+
+def simulated_and_real() -> Saved:
+    """Two sets of simulated sessions under each of two policies, and three stocks over ten minutes.
+
+    The study's own set is 100 sessions of 30 seconds and the long set 20 sessions of 600 seconds. No two
+    numbers that could be mistaken for each other are the same, in a set or between the sets, so that each
+    cell of a table and each number of a sentence can be traced to the one it was built from.
+    """
+    fixed = {
+        "sessions": 100, "seconds_in_all": 3000.0, "limit_orders_per_second": 3.46,
+        "share_of_time_with_bid_and_ask": 0.85, "average_spread_ticks": 2.78, "average_depth_shares": 2.59,
+        # As saved: in the order of the senders' names. They add up to 1.02 + 1.89 + 0.56 + 0.61 = 4.08.
+        "orders_per_second_by_sender": {"informed_arrival": 0.56, "liquidity_arrival": 0.61, "market_maker": 1.89,
+                                        "noise_arrival": 1.02},
+        "sessions_with_the_number_of_events_the_study_recorded": 100,
+        "windows": {
+            # 100 sessions of 30 seconds hold 300 windows of ten seconds and 3,000 of one.
+            "10s": {REAL: simulated_line(45, 300, 0.2048, [0.1884, 0.2212], 0.622, [0.571, 0.676], 0.530, 1.31),
+                    EXTENDED: simulated_line(128, 300, 0.2753, [0.2622, 0.2884], 0.586, [0.549, 0.621], 0.712, 1.74)},
+            "1s": {REAL: simulated_line(1_845, 3_000, 0.2423, [0.2368, 0.2478], 0.466, [0.455, 0.477], 0.627, 0.52),
+                   EXTENDED: simulated_line(1_907, 3_000, 0.2453, [0.2398, 0.2508], 0.457, [0.446, 0.468], 0.635,
+                                            0.54)},
+            "60s": {rule: {"fitted": False, "reason": "no whole window of this length fits in a session"}
+                    for rule in (REAL, EXTENDED)},
+        },
+    }
+    inventory = {
+        "sessions": 100, "seconds_in_all": 3000.0, "limit_orders_per_second": 3.62,
+        "share_of_time_with_bid_and_ask": 0.92, "average_spread_ticks": 3.09, "average_depth_shares": 2.58,
+        "orders_per_second_by_sender": {"informed_arrival": 0.63, "liquidity_arrival": 0.59, "market_maker": 1.97,
+                                        "noise_arrival": 1.04},
+        "sessions_with_the_number_of_events_the_study_recorded": 99,
+        "windows": {
+            "10s": {REAL: simulated_line(71, 300, 0.1912, [0.1791, 0.2033], 0.632, [0.590, 0.681], 0.493, 1.27),
+                    EXTENDED: simulated_line(171, 300, 0.2511, [0.2402, 0.2620], 0.601, [0.566, 0.634], 0.648, 1.66)},
+            "1s": {REAL: simulated_line(2_204, 3_000, 0.2231, [0.2181, 0.2281], 0.481, [0.470, 0.492], 0.576, 0.49),
+                   EXTENDED: simulated_line(2_301, 3_000, 0.2262, [0.2212, 0.2312], 0.472, [0.461, 0.483], 0.584,
+                                            0.51)},
+            "60s": {rule: {"fitted": False, "reason": "no whole window of this length fits in a session"}
+                    for rule in (REAL, EXTENDED)},
+        },
+    }
+    # The long sessions: 20 of 600 seconds hold 1,200 windows of ten seconds, 12,000 of one and 200 of sixty.
+    # They are not compared with the study's record, and no orders by sender are read from them.
+    long_fixed = {
+        "sessions": 20, "seconds_in_all": 12000.0, "limit_orders_per_second": 3.21,
+        "share_of_time_with_bid_and_ask": 0.81, "average_spread_ticks": 2.93, "average_depth_shares": 2.71,
+        "orders_per_second_by_sender": {"informed_arrival": 0.66, "liquidity_arrival": 0.57, "market_maker": 1.68,
+                                        "noise_arrival": 0.98},
+        "windows": {
+            "10s": {REAL: simulated_line(702, 1_200, 0.1507, [0.1401, 0.1613], 0.544, [0.501, 0.589], 0.408, 2.13),
+                    EXTENDED: simulated_line(1_105, 1_200, 0.1622, [0.1533, 0.1711], 0.517, [0.482, 0.553], 0.440,
+                                             2.48)},
+            "1s": {REAL: simulated_line(8_950, 12_000, 0.1811, [0.1771, 0.1851], 0.391, [0.381, 0.401], 0.491, 0.61),
+                   EXTENDED: simulated_line(9_420, 12_000, 0.1833, [0.1793, 0.1873], 0.384, [0.374, 0.394], 0.497,
+                                            0.64)},
+            "60s": {REAL: simulated_line(44, 200, 0.1203, [0.0911, 0.1495], 0.702, [0.611, 0.779], 0.326, 5.02),
+                    EXTENDED: simulated_line(163, 200, 0.1288, [0.1102, 0.1474], 0.674, [0.605, 0.737], 0.349,
+                                             5.87)},
+        },
+    }
+    long_inventory = {
+        "sessions": 20, "seconds_in_all": 12000.0, "limit_orders_per_second": 3.55,
+        "share_of_time_with_bid_and_ask": 0.94, "average_spread_ticks": 3.17, "average_depth_shares": 2.66,
+        "orders_per_second_by_sender": {"informed_arrival": 0.72, "liquidity_arrival": 0.58, "market_maker": 1.99,
+                                        "noise_arrival": 0.97},
+        "windows": {
+            "10s": {REAL: simulated_line(930, 1_200, 0.1418, [0.1329, 0.1507], 0.561, [0.522, 0.603], 0.377, 1.96),
+                    EXTENDED: simulated_line(1_154, 1_200, 0.1533, [0.1451, 0.1615], 0.538, [0.503, 0.570], 0.412,
+                                             2.21)},
+            "1s": {REAL: simulated_line(10_310, 12_000, 0.1702, [0.1668, 0.1736], 0.402, [0.393, 0.411], 0.453, 0.58),
+                   EXTENDED: simulated_line(10_640, 12_000, 0.1719, [0.1685, 0.1753], 0.397, [0.388, 0.406], 0.457,
+                                            0.59)},
+            "60s": {REAL: simulated_line(98, 200, 0.1122, [0.0921, 0.1323], 0.688, [0.629, 0.751], 0.298, 4.71),
+                    EXTENDED: simulated_line(181, 200, 0.1197, [0.1040, 0.1354], 0.659, [0.598, 0.716], 0.318,
+                                             5.33)},
+        },
+    }
+    # The default run: 12 events of which 7 are orders, and a bid and an ask together after 2 of them.
+    run = {"session_seconds": 5.0, "events": 12, "orders_submitted": 7, "states_with_bid_and_ask": 2, "trades": 3}
+    source = {"registration_file": "docs/learning/phase_05/evaluation/registration.json"}
+
+    def stock(windows: int, depth: float, slope: float, r_squared: float, product: float,
+              r_squared_1s: float, r_squared_60s: float) -> dict[str, Any]:
+        ten = {"windows": windows, "average_depth_shares": depth, "slope_ticks_per_share": slope,
+               "r_squared": r_squared, "slope_times_average_depth": product}
+        return {"windows": {"10s": {"same_window": ten}, "1s": {"same_window": {"r_squared": r_squared_1s}},
+                            "60s": {"same_window": {"r_squared": r_squared_60s}}}}
+
+    def kept(seconds_quoted: float) -> dict[str, Any]:
+        return {"kept": {"minutes": 10, "seconds_quoted": seconds_quoted}}
+
+    # Ten minutes are 600 seconds: 60 windows of ten seconds. The slope times the depth of each stock:
+    # 0.004 x 150 = 0.6, 0.00035 x 1,234.5 = 0.432 and 0.001 x 480 = 0.48.
     return Saved(
-        quantlab={"run": run},
-        regressions={"days": {MAIN: {"stocks": {"AAA": stock(60, 600, 0.6), "BBB": stock(58, 590, 0.7)}}}},
+        quantlab={
+            "run": run,
+            "study": {"source": source, "session_seconds": 30, "policies": {"fixed": fixed, "inventory": inventory}},
+            "long_sessions": {"source": source, "session_seconds": 600,
+                              "policies": {"fixed": long_fixed, "inventory": long_inventory}},
+        },
+        regressions={"days": {MAIN: {"stocks": {
+            "AAA": stock(60, 150.0, 0.004, 0.6, 0.6, 0.3, 0.55),
+            "BBB": stock(58, 1_234.5, 0.00035, 0.7, 0.432, 0.41, 0.66),
+            "CCC": stock(59, 480.0, 0.001, 0.62, 0.48, 0.35, 0.58),
+        }}}},
         session_profile={"days": {MAIN: {"stocks": {
-            "AAA": {"kept": {"minutes": 10, "executions": 1_200, "seconds_quoted": 600.0}},
-            "BBB": {"kept": {"minutes": 10, "executions": 3_400, "seconds_quoted": 597.0}},  # 597 / 600 = 99.5%
+            "AAA": kept(600.0), "BBB": kept(597.0), "CCC": kept(599.0),  # 597 / 600 = 99.5%
         }}}},
-        day_checks={"days": {MAIN: {"stocks": {
-            "AAA": {"analysis_window": {"events_by_type": {"new_order": 6_000, "delete": 5_000}}},  # 10 a second
-            "BBB": {"analysis_window": {"events_by_type": {"new_order": 9_000, "delete": 8_000}}},  # 15 a second
-        }}}},
-        imbalance={"days": {MAIN: {"AAA": {"in_analysis_window": {"rows": 20_000}},
-                                   "BBB": {"in_analysis_window": {"rows": 35_000}}}}},
     )
 
 
-def test_the_table_of_the_simulated_exchange_when_no_line_could_be_fitted() -> None:
-    saved = simulated_and_real({"fitted": False, "reason": "fewer than 30 windows have both numbers"})
-    assert report.quantlab_table(saved).splitlines() == [
-        "|  | QuantLab, default settings | Nasdaq, 27 March 2019, five stocks, hours kept |",
-        "| --- | ---: | ---: |",
-        "| Seconds of trading measured | 60 | 600 |",
-        "| New limit orders a second | 5.0 | 10.0 to 15.0 |",
-        "| Trades with displayed orders | 45 | 1,200 to 3,400 |",
-        "| Share of the time with both a bid and an ask | 12.5% | 99.5% to 100.0% |",
-        "| Order events with an imbalance defined | 37 of 400 | all of 20,000 to 35,000 rows |",
-        "| 10 second windows with imbalance and price change | 2 of 6 | 58 to 60 of 60 |",
-        "| 1 second windows with imbalance and price change | 20 of 60 | 590 to 600 of 600 |",
-        "| Price change on imbalance, 10 second windows | no line: fewer than 30 windows have both numbers "
-        "| R² 0.600 to 0.700 |",
+TABLE_HEADER = [
+    "|  | Time with a bid and an ask | Average depth (shares a side) | Windows used | Slope (ticks per share) "
+    "| Slope × depth | R² [95% interval] | Empty side as no shares: windows "
+    "| Empty side as no shares: slope × depth | Empty side as no shares: R² |",
+    "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+]
+REAL_ROW = ("| Nasdaq, 27 March 2019, five stocks, hours kept | 99.5% to 100.0% | 150.0 to 1,234.5 | 58 to 60 of 60 "
+            "| 0.00035 to 0.00400 | 0.432 to 0.600 | 0.600 to 0.700 | the same windows | the same | the same |")
+
+
+def test_the_table_of_the_simulated_exchange_has_a_row_for_each_set_and_policy_and_one_for_the_real_market() -> None:
+    assert report.SETS == ("long_sessions", "study")
+    assert report.quantlab_table(simulated_and_real()).splitlines() == [
+        *TABLE_HEADER,
+        # The long sessions first. Of the rule of the real data: windows used, slope, slope x depth and R²
+        # with its interval; of the extension: windows used, slope x depth and R².
+        "| QuantLab, 20 sessions of 600 s, fixed quotes | 81.0% | 2.71 | 702 of 1,200 | 0.1507 | 0.408 "
+        "| 0.544 [0.501, 0.589] | 1,105 | 0.440 | 0.517 |",
+        "| QuantLab, 20 sessions of 600 s, inventory-aware quotes | 94.0% | 2.66 | 930 of 1,200 | 0.1418 | 0.377 "
+        "| 0.561 [0.522, 0.603] | 1,154 | 0.412 | 0.538 |",
+        "| QuantLab, 100 sessions of 30 s, fixed quotes | 85.0% | 2.59 | 45 of 300 | 0.2048 | 0.530 "
+        "| 0.622 [0.571, 0.676] | 128 | 0.712 | 0.586 |",
+        "| QuantLab, 100 sessions of 30 s, inventory-aware quotes | 92.0% | 2.58 | 71 of 300 | 0.1912 | 0.493 "
+        "| 0.632 [0.590, 0.681] | 171 | 0.648 | 0.601 |",
+        REAL_ROW,
     ]
 
 
-def test_the_table_of_the_simulated_exchange_when_a_line_was_fitted() -> None:
-    saved = simulated_and_real({"fitted": True, "slope_ticks_per_share": 0.01234, "r_squared": 0.4567})
-    last = report.quantlab_table(saved).splitlines()[-1]
-    assert last == ("| Price change on imbalance, 10 second windows | slope 0.0123 ticks per share, R² 0.457 "
-                    "| R² 0.600 to 0.700 |")
+def test_the_table_of_the_simulated_exchange_keeps_the_policies_of_each_set_in_the_order_of_the_results() -> None:
+    saved = simulated_and_real()
+    policies = saved.files["quantlab"]["study"]["policies"]
+    saved.files["quantlab"]["study"]["policies"] = {"inventory": policies["inventory"], "fixed": policies["fixed"]}
+    names = [line.split(" | ")[0] for line in report.quantlab_table(saved).splitlines()[2:]]
+    assert names == [
+        "| QuantLab, 20 sessions of 600 s, fixed quotes", "| QuantLab, 20 sessions of 600 s, inventory-aware quotes",
+        "| QuantLab, 100 sessions of 30 s, inventory-aware quotes", "| QuantLab, 100 sessions of 30 s, fixed quotes",
+        "| Nasdaq, 27 March 2019, five stocks, hours kept",
+    ]
+    # One policy alone in the long sessions gives a table of one row less; the number of sessions of a row
+    # is that of its own policy, with a comma in the thousands.
+    long = saved.files["quantlab"]["long_sessions"]["policies"]
+    saved.files["quantlab"]["long_sessions"]["policies"] = {"inventory": {**long["inventory"], "sessions": 1_045}}
+    lines = report.quantlab_table(saved).splitlines()
+    assert len(lines) == 2 + 3 + 1 and lines[:2] == TABLE_HEADER and lines[-1] == REAL_ROW
+    assert lines[2].startswith("| QuantLab, 1,045 sessions of 600 s, inventory-aware quotes | 94.0% | 2.66 | 930 of ")
+    assert lines[3].startswith("| QuantLab, 100 sessions of 30 s, inventory-aware quotes | 92.0% | 2.58 | 71 of ")
 
 
-def test_a_simulated_session_with_no_event_of_another_kind_counts_every_event_as_an_order() -> None:
-    saved = simulated_and_real({"fitted": False, "reason": "the imbalance or the price change never varies"})
-    saved.files["quantlab"]["run"]["events_by_kind"] = {"noise_arrival": 500}
-    assert "| Order events with an imbalance defined | 37 of 500 |" in report.quantlab_table(saved)
+def test_the_real_row_of_the_table_gives_one_value_where_the_stocks_do_not_differ_in_what_is_printed() -> None:
+    saved = simulated_and_real()
+    stocks = saved.files["regressions"]["days"][MAIN]["stocks"]
+    profile = saved.files["session_profile"]["days"][MAIN]["stocks"]
+    # A bid and an ask for 599.8, 599.9 and 600 of 600 seconds: all print as 100.0%. Each stock uses 60 windows.
+    for ticker, quoted in (("AAA", 599.8), ("BBB", 599.9), ("CCC", 600.0)):
+        profile[ticker]["kept"]["seconds_quoted"] = quoted
+        stocks[ticker]["windows"]["10s"]["same_window"]["windows"] = 60
+    assert report.quantlab_table(saved).splitlines()[-1] == (
+        "| Nasdaq, 27 March 2019, five stocks, hours kept | 100.0% | 150.0 to 1,234.5 | 60 of 60 "
+        "| 0.00035 to 0.00400 | 0.432 to 0.600 | 0.600 to 0.700 | the same windows | the same | the same |"
+    )
+    # Hours kept of 330 minutes are 19,800 seconds: 1,980 windows of ten seconds, of which each stock uses
+    # all but a few. The share of the time is of the seconds of each stock's own hours.
+    longer = {"AAA": (19_800.0, 1_980), "BBB": (19_602.0, 1_975), "CCC": (19_800.0, 1_979)}
+    for ticker, (quoted, used) in longer.items():
+        profile[ticker]["kept"] = {"minutes": 330, "seconds_quoted": quoted}
+        stocks[ticker]["windows"]["10s"]["same_window"]["windows"] = used
+    assert report.quantlab_table(saved).splitlines()[-1].startswith(
+        "| Nasdaq, 27 March 2019, five stocks, hours kept | 99.0% to 100.0% | 150.0 to 1,234.5 "
+        "| 1,975 to 1,980 of 1,980 | "
+    )
+
+
+def test_the_table_of_the_simulated_exchange_cannot_be_built_without_a_fitted_line_in_either_set() -> None:
+    unfitted = {"fitted": False, "reason": "fewer than 30 windows have both numbers", "windows_with_both": 12,
+                "whole_windows_in_all_sessions": 300}
+    saved = simulated_and_real()
+    saved.files["quantlab"]["study"]["policies"]["inventory"]["windows"]["10s"][EXTENDED] = unfitted
+    with pytest.raises(ValueError, match="no fitted line for 10 second windows under empty_side_counted_as_no_shares"):
+        report.quantlab_table(saved)
+    saved = simulated_and_real()
+    saved.files["quantlab"]["long_sessions"]["policies"]["fixed"]["windows"]["10s"][REAL] = unfitted
+    with pytest.raises(ValueError, match="no fitted line for 10 second windows under rule_of_the_real_data"):
+        report.quantlab_table(saved)
+
+
+def test_lowest_to_highest_is_one_value_if_all_print_the_same_and_a_range_if_not() -> None:
+    assert report.spanned([0.5, 0.5, 0.5], ".1%") == "50.0%"
+    assert report.spanned([7], "d") == "7"
+    # Not the same numbers, but the same once printed.
+    assert report.spanned([0.9996, 0.99999, 1.0], ".1%") == "100.0%"
+    assert report.spanned([1_980, 1_975, 1_979], ",d") == "1,975 to 1,980"
+    assert report.spanned([0.9994, 0.9996], ".1%") == "99.9% to 100.0%"
+    # Lowest and highest by value, not by the text printed: 9 is below 10 though "9" sorts after "10".
+    assert report.spanned([10, 9], "d") == "9 to 10"
+    # The plain range, which the other columns use, repeats a value that does not differ.
+    assert report.low_to_high([0.5, 0.5], ".1%") == "50.0% to 50.0%"
+
+
+def test_the_policies_of_each_set_of_sessions_are_read_in_the_order_saved_the_long_sessions_unless_asked() -> None:
+    saved = simulated_and_real()
+    policies = report.study_policies(saved)
+    assert list(policies) == ["fixed", "inventory"]
+    assert policies["inventory"]["average_spread_ticks"] == 3.17  # of the long sessions
+    assert report.study_policies(saved, "long_sessions") == policies
+    own = report.study_policies(saved, "study")
+    assert list(own) == ["fixed", "inventory"] and own["inventory"]["average_spread_ticks"] == 3.09
+    assert report.POLICY_NAMES == {"fixed": "fixed quotes", "inventory": "inventory-aware quotes"}
+    assert (report.REAL_RULE, report.EXTENDED_RULE) == (REAL, EXTENDED)
+    with pytest.raises(KeyError, match="quantlab has nothing at short_sessions"):
+        report.study_policies(saved, "short_sessions")  # a set that does not exist is not read as another
+
+
+def test_a_line_of_the_study_is_found_by_its_window_length_and_its_rule() -> None:
+    fixed = report.study_policies(simulated_and_real(), "study")["fixed"]
+    assert report.study_line(fixed, 10, REAL)["r_squared"] == 0.622
+    assert report.study_line(fixed, 10, EXTENDED)["r_squared"] == 0.586
+    assert report.study_line(fixed, 1, REAL)["r_squared"] == 0.466
+    assert report.study_line(fixed, 1, EXTENDED)["windows_with_both"] == 1_907
+    assert report.study_line(fixed, 10, REAL) == fixed["windows"]["10s"][REAL]
+    long = report.study_policies(simulated_and_real())["fixed"]
+    assert report.study_line(long, 60, REAL)["r_squared"] == 0.702
+    assert report.study_line(long, 60, EXTENDED)["price_change_standard_deviation_ticks"] == 5.87
+
+
+def test_a_line_of_the_study_that_was_not_fitted_stops_the_run_instead_of_leaving_a_blank() -> None:
+    fixed = report.study_policies(simulated_and_real(), "study")["fixed"]
+    fixed["windows"]["10s"][REAL] = {"fitted": False, "reason": "fewer than 30 windows have both numbers"}
+    with pytest.raises(ValueError, match=re.escape(
+            "the simulated exchange has no fitted line for 10 second windows under rule_of_the_real_data")):
+        report.study_line(fixed, 10, REAL)
+    # A window longer than a session is saved with a reason and nothing else.
+    fixed["windows"]["60s"] = {EXTENDED: {"reason": "no whole window of this length fits in a session"}}
+    with pytest.raises(ValueError, match="no fitted line for 60 second windows under empty_side_counted_as_no_shares"):
+        report.study_line(fixed, 60, EXTENDED)
+    assert report.study_line(fixed, 1, REAL)["fitted"] is True  # the other lines are still there
+
+
+def test_a_value_of_each_policy_is_given_with_the_name_of_the_policy_for_the_long_sessions_unless_asked() -> None:
+    saved = simulated_and_real()
+    assert report.each_policy(saved, lambda policy: policy["average_spread_ticks"], ".2f") == (
+        "2.93 (fixed quotes) and 3.17 (inventory-aware quotes)"
+    )
+    assert report.each_policy(saved, lambda policy: policy["average_spread_ticks"], ".2f", "long_sessions") == (
+        "2.93 (fixed quotes) and 3.17 (inventory-aware quotes)"
+    )
+    assert report.each_policy(saved, lambda policy: policy["average_spread_ticks"], ".2f", "study") == (
+        "2.78 (fixed quotes) and 3.09 (inventory-aware quotes)"
+    )
+    assert report.each_policy(saved, lambda policy: policy["sessions"] * 12, ",d", which="study") == (
+        "1,200 (fixed quotes) and 1,200 (inventory-aware quotes)"
+    )
+    policies = saved.files["quantlab"]["study"]["policies"]
+    # In the order the results give them, whichever that is.
+    saved.files["quantlab"]["study"]["policies"] = {"inventory": policies["inventory"], "fixed": policies["fixed"]}
+    assert report.each_policy(saved, lambda policy: policy["share_of_time_with_bid_and_ask"], ".1%", "study") == (
+        "92.0% (inventory-aware quotes) and 85.0% (fixed quotes)"
+    )
+    assert report.each_policy(saved, lambda policy: policy["share_of_time_with_bid_and_ask"], ".1%") == (
+        "81.0% (fixed quotes) and 94.0% (inventory-aware quotes)"
+    )
+    saved.files["quantlab"]["study"]["policies"] = {"inventory": policies["inventory"]}
+    assert report.each_policy(saved, lambda policy: policy["average_depth_shares"], ".1f", "study") == (
+        "2.6 (inventory-aware quotes)"
+    )
+
+
+def test_the_comparison_sets_the_r_squared_and_slope_times_depth_of_both_sets_beside_the_real_ones() -> None:
+    # The three real R² are 0.6, 0.7 and 0.62: their average is 1.92 / 3 = 0.64, not the 0.65 half-way
+    # between the lowest and the highest. The numbers of the simulation are those of the rule of the real
+    # data at 10 seconds, of the long sessions first and then of the study's own.
+    assert report.quantlab_comparison(simulated_and_real()) == (
+        "R² is 0.544 (fixed quotes) and 0.561 (inventory-aware quotes) in the long sessions and 0.622 (fixed "
+        "quotes) and 0.632 (inventory-aware quotes) in the study's own, against 0.600 to 0.700 for the five "
+        "stocks on 27 March 2019 (average 0.640). The slope times the average depth is 0.408 (fixed quotes) and "
+        "0.377 (inventory-aware quotes) in the long sessions and 0.530 (fixed quotes) and 0.493 (inventory-aware "
+        "quotes) in the study's own, against 0.432 to 0.600 for the five stocks"
+    )
+
+
+def test_the_one_sided_sentences_give_for_each_set_the_time_without_a_side_and_what_each_rule_keeps() -> None:
+    # Long sessions: a bid and an ask together for 81% and 94% of the time, so a side is missing for 19%
+    # and 6%. The study's own: 85% and 92%, so 15% and 8%. The windows in all are those of one policy.
+    assert report.quantlab_one_sided(simulated_and_real()) == (
+        "In the long sessions the book lacks a bid or an ask for 19.0% (fixed quotes) and 6.0% (inventory-aware "
+        "quotes) of the time; of 1,200 ten-second windows the rule of the real data keeps 702 (fixed quotes) and "
+        "930 (inventory-aware quotes) and the extension 1,105 (fixed quotes) and 1,154 (inventory-aware quotes); "
+        "the standard deviation of the price change in the windows kept is 2.13 (fixed quotes) and 1.96 "
+        "(inventory-aware quotes) ticks by the first rule and 2.48 (fixed quotes) and 2.21 (inventory-aware "
+        "quotes) by the second. "
+        "In the study's own sessions the book lacks a bid or an ask for 15.0% (fixed quotes) and 8.0% "
+        "(inventory-aware quotes) of the time; of 300 ten-second windows the rule of the real data keeps 45 "
+        "(fixed quotes) and 71 (inventory-aware quotes) and the extension 128 (fixed quotes) and 171 "
+        "(inventory-aware quotes); the standard deviation of the price change in the windows kept is 1.31 (fixed "
+        "quotes) and 1.27 (inventory-aware quotes) ticks by the first rule and 1.74 (fixed quotes) and 1.66 "
+        "(inventory-aware quotes) by the second"
+    )
+
+
+def test_the_one_sided_sentences_need_a_fitted_line_for_the_standard_deviation() -> None:
+    saved = simulated_and_real()
+    saved.files["quantlab"]["study"]["policies"]["fixed"]["windows"]["10s"][REAL] = {
+        "fitted": False, "reason": "fewer than 30 windows have both numbers", "windows_with_both": 12,
+        "whole_windows_in_all_sessions": 300,
+    }
+    with pytest.raises(ValueError, match="no fitted line for 10 second windows under rule_of_the_real_data"):
+        report.quantlab_one_sided(saved)
+
+
+def test_the_other_window_lengths_are_those_of_the_long_sessions_beside_the_real_stocks() -> None:
+    # Rule of the real data, long sessions: 0.391 and 0.402 at 1 second, 0.702 and 0.688 at 60. The real
+    # stocks: 0.3, 0.41 and 0.35 at 1 second and 0.55, 0.66 and 0.58 at 60.
+    assert report.quantlab_other_lengths(simulated_and_real()) == (
+        "at 1 second R² is 0.391 (fixed quotes) and 0.402 (inventory-aware quotes), against 0.300 to 0.410 for "
+        "the five stocks; at 60 seconds R² is 0.702 (fixed quotes) and 0.688 (inventory-aware quotes), against "
+        "0.550 to 0.660 for the five stocks"
+    )
+
+
+def test_the_other_window_lengths_never_read_the_sessions_of_the_study_which_hold_no_window_of_a_minute() -> None:
+    saved = simulated_and_real()
+    expected = report.quantlab_other_lengths(saved)
+    del saved.files["quantlab"]["study"]
+    assert report.quantlab_other_lengths(saved) == expected
+    del saved.files["quantlab"]["long_sessions"]["policies"]["fixed"]["windows"]["60s"][REAL]["fitted"]
+    with pytest.raises(ValueError, match="no fitted line for 60 second windows under rule_of_the_real_data"):
+        report.quantlab_other_lengths(saved)
+
+
+def test_the_orders_a_second_are_those_of_the_sessions_of_the_study_by_sender_the_market_maker_first() -> None:
+    assert list(report.SENDERS) == ["market_maker", "noise_arrival", "informed_arrival", "liquidity_arrival"]
+    # Saved in the order of the senders' names; printed in the order of the sentence.
+    assert report.quantlab_orders(simulated_and_real()) == (
+        "with fixed quotes, 1.89 the market maker's re-placed quotes, 1.02 noise traders' limit orders, 0.56 "
+        "informed traders' orders and 0.61 liquidity traders' market orders; with inventory-aware quotes, 1.97 "
+        "the market maker's re-placed quotes, 1.04 noise traders' limit orders, 0.63 informed traders' orders "
+        "and 0.59 liquidity traders' market orders"
+    )
+
+
+def test_a_sender_who_sent_nothing_is_left_out_and_a_sender_with_no_name_stops_the_run() -> None:
+    saved = simulated_and_real()
+    policies = saved.files["quantlab"]["study"]["policies"]
+    del policies["fixed"]["orders_per_second_by_sender"]["informed_arrival"]
+    del policies["inventory"]
+    assert report.quantlab_orders(saved) == (
+        "with fixed quotes, 1.89 the market maker's re-placed quotes, 1.02 noise traders' limit orders and 0.61 "
+        "liquidity traders' market orders"
+    )
+    # A kind of order this file has no words for must not be dropped without a word.
+    policies["fixed"]["orders_per_second_by_sender"]["momentum_arrival"] = 0.25
+    policies["fixed"]["orders_per_second_by_sender"]["arbitrage_arrival"] = 0.5
+    with pytest.raises(ValueError, match=re.escape(
+            "orders from senders with no name here: ['arbitrage_arrival', 'momentum_arrival']")):
+        report.quantlab_orders(saved)
+    # An unknown sender in the long sessions does not matter: the sentence is about the study's sessions.
+    saved = simulated_and_real()
+    saved.files["quantlab"]["long_sessions"]["policies"]["fixed"]["orders_per_second_by_sender"]["other"] = 0.25
+    assert report.quantlab_orders(saved).startswith("with fixed quotes, 1.89 the market maker's re-placed quotes, ")
+
+
+def test_the_sessions_sentence_names_both_sets_and_adds_the_matching_runs_of_the_study_over_the_policies() -> None:
+    # 100 sessions under each of two policies are 200 runs; 100 + 99 of them match the study's record. The
+    # long sessions have no record to match.
+    assert report.quantlab_sessions(simulated_and_real()) == (
+        "the 100 sessions of 30 seconds that the study registered for its evaluation (seeds from "
+        "`docs/learning/phase_05/evaluation/registration.json`), and 20 long sessions of 600 seconds with the "
+        "first 20 of those seeds and nothing but the length of the session changed. Each is run under both of "
+        "the study's quoting policies. 199 of the 200 runs of the study's own sessions have exactly the number "
+        "of events the study recorded for them, which checks the seeds, the arrival rates and the length, though "
+        "not the quoting policy"
+    )
+
+
+def test_the_sessions_sentence_prints_thousands_with_a_comma() -> None:
+    saved = simulated_and_real()
+    for policy in saved.files["quantlab"]["study"]["policies"].values():
+        policy["sessions"] = policy["sessions_with_the_number_of_events_the_study_recorded"] = 1_000
+    sentence = report.quantlab_sessions(saved)
+    assert sentence.startswith("the 1,000 sessions of 30 seconds that the study registered")
+    assert ", and 20 long sessions of 600 seconds with the first 20 of those seeds and " in sentence
+    assert ". 2,000 of the 2,000 runs of the study's own sessions have exactly the number of events" in sentence
+
+
+def test_the_default_run_is_one_sentence_of_its_own_counts() -> None:
+    assert report.quantlab_default(simulated_and_real()) == (
+        "With no settings at all, `run_simulation()` gives one session of 5 seconds and 7 orders with no market "
+        "maker, in which the book has a bid and an ask together in 2 of 12 states, so no line can be fitted to it"
+    )
+
+
+def key_numbers() -> Saved:
+    """What the key results read, for two stocks on each day."""
+
+    def lines(same: float, slope_interval: list[float], following: float) -> dict[str, Any]:
+        return {"windows": {"10s": {"same_window": {"r_squared": same, "slope_interval_95": slope_interval},
+                                    "next_window": {"r_squared": following}}}}
+
+    def laws(across: float, within: float) -> dict[str, Any]:
+        return {"across_stocks": {"lam": across}, "within_stocks": {"lam": within}}
+
+    return Saved(
+        order_books={"file": {"total_messages": 1_234_567}},
+        regressions={"days": {
+            MAIN: {"depth_relation": laws(1.04, 0.83), "stocks": {
+                "AAA": lines(0.70, [0.001, 0.002], 0.0042),
+                "BBB": lines(0.50, [0.0, 0.002], 0.0007),  # the interval starts at zero: not wholly above it
+            }},
+            SECOND: {"depth_relation": laws(0.91, 0.67), "stocks": {
+                "AAA": lines(0.25, [0.0005, 0.001], 0.0118),  # the highest next-window R² is on the second day
+                "BBB": lines(0.75, [-0.001, 0.003], 0.0051),
+            }},
+        }},
+        # The checks of tests above: 1,490 of 1,500 executions at the best quotes on the main day, and so on.
+        day_checks={"days": {
+            MAIN: {"stocks": {"AAA": checks(1_000, 0, 990, 1, 2, 50_000, 4),
+                              "BBB": checks(500, 0, 500, 0, 0, 25_000, 1)}},
+            SECOND: {"stocks": {"AAA": checks(801, 1, 800, 0, 0, 1_200, 0),
+                                "BBB": checks(401, 1, 395, 0, 0, 1_300, 0)}},
+        }},
+    )
+
+
+def test_the_key_results_are_four_bullets_with_every_number_from_the_results() -> None:
+    bullets = report.key_results(key_numbers()).split("\n")
+    assert len(bullets) == 4 and all(bullet.startswith("* **") for bullet in bullets)
+    # Two stocks on the main day; the file's count of messages; the checks of the main day, added over them.
+    assert bullets[0] == (
+        "* **Books.** The order books of 2 stocks were rebuilt from a Nasdaq ITCH file of 1,234,567 messages and "
+        "checked: on 27 March 2019, 1,490 of the 1,500 executions of displayed orders that can be compared "
+        "happened at the best bid or ask, 3 of 75,000 rows have the bid at or above the ask, and 5 rows show a "
+        "change in the ten visible levels that their own message does not explain."
+    )
+    # (0.70 + 0.50) / 2 = 0.6 and (0.25 + 0.75) / 2 = 0.5. Two of the four intervals lie wholly above zero.
+    assert bullets[1] == (
+        "* **Same window.** Price change on order flow imbalance in 10 second windows: on 27 March 2019 the "
+        "average R² of the five stocks is 0.600, from 0.500 (BBB) to 0.700 (AAA); on 21 June 2012 the average R² "
+        "of the five stocks is 0.500, from 0.250 (AAA) to 0.750 (BBB). The 95% interval of the slope is wholly "
+        "above zero for 2 of 4 stock-days."
+    )
+    assert bullets[2] == (
+        "* **Depth.** The slope falls as depth rises. Fitting slope = c / depth^λ, λ is 1.04 across the five "
+        "stocks and 0.83 within stocks on 27 March 2019 and 0.91 across the five stocks and 0.67 within stocks "
+        "on 21 June 2012."
+    )
+    # The highest of the four next-window R²: 0.0118, on the second day. The lowest is 0.0007.
+    assert bullets[3] == (
+        "* **Next window.** The imbalance of one window explains at most 0.0118 of the variance of the next "
+        "window's price change, over 4 stock-days."
+    )
+
+
+def test_the_next_window_figure_of_the_key_results_is_the_highest_r_squared_of_all_stock_days_of_both_days() -> None:
+    saved = key_numbers()
+
+    def figure() -> str:
+        return report.key_results(saved).split("\n")[3].split("at most ")[1].split(" of the variance")[0]
+
+    assert figure() == "0.0118"
+    # Move the highest to the main day, to its second stock: it is found there too.
+    saved.files["regressions"]["days"][MAIN]["stocks"]["BBB"]["windows"]["10s"]["next_window"]["r_squared"] = 0.0321
+    assert figure() == "0.0321"
+    # Lowering every other one changes nothing: the figure is not an average.
+    saved.files["regressions"]["days"][SECOND]["stocks"]["AAA"]["windows"]["10s"]["next_window"]["r_squared"] = 0.0
+    assert figure() == "0.0321"
+
+
+def test_the_books_bullet_of_the_key_results_gives_the_checks_of_the_main_day_only() -> None:
+    first = report.key_results(key_numbers()).split("\n")[0]
+    assert "27 March 2019" in first and "21 June 2012" not in first
+    assert "1,195 of the 1,200" not in first  # the executions of the second day
+    assert first.endswith("does not explain.")
 
 
 # --- The real documents ---------------------------------------------------------------------------------------
