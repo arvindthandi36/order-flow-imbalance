@@ -4,7 +4,18 @@ from __future__ import annotations
 
 import pytest
 
-from ofi import day_checks, day_choice, imbalance, lobster, prepare, profile, regression_plots, regressions, run_all
+from ofi import (
+    day_checks,
+    day_choice,
+    imbalance,
+    lobster,
+    prepare,
+    profile,
+    quantlab_run,
+    regression_plots,
+    regressions,
+    run_all,
+)
 
 
 def test_the_steps_run_in_the_order_in_which_each_needs_the_one_before(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -14,6 +25,7 @@ def test_the_steps_run_in_the_order_in_which_each_needs_the_one_before(monkeypat
     run_all.run()
     # The order books and LOBSTER's tables must exist before they are checked, measured and cut into windows.
     modules = [day_choice, prepare, lobster, day_checks, profile, imbalance, regressions, regression_plots]
+    modules.append(quantlab_run)  # last: it needs nothing from the others, and the others nothing from it
     assert called == [module.__name__ for module in modules]
     assert [step for step, _ in run_all.STEPS] == modules
 
@@ -29,7 +41,7 @@ def test_a_step_that_fails_stops_the_run(monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.setattr(lobster, "run", broken)
     monkeypatch.setattr(day_checks, "run", lambda: called.append("day_checks"))
     monkeypatch.setattr(profile, "run", lambda: called.append("profile"))
-    for later in (imbalance, regressions, regression_plots):
+    for later in (imbalance, regressions, regression_plots, quantlab_run):
         monkeypatch.setattr(later, "run", lambda: called.append("a later step"))
     with pytest.raises(RuntimeError, match="needs a login"):
         run_all.run()

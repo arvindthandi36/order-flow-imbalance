@@ -12,6 +12,7 @@ The steps run in this order, each reading what the ones before it wrote:
 6. ofi.imbalance    order flow imbalance, event by event and in windows
 7. ofi.regressions  price change against imbalance: fit, intervals, depth, out of sample, prediction
 8. ofi.regression_plots   the two figures of the regressions
+9. ofi.quantlab_run  the same measurement on one default run of QuantLab's simulated exchange
 
 Each step writes its numbers to the results folder. On a first run the source
 files are downloaded (Nasdaq's file is 5.5 GB) and their addresses, download
@@ -20,6 +21,9 @@ network. What they read from disk (LOBSTER's files, the saved pages, and the
 per-stock files cut from Nasdaq's file) is first checked against the
 fingerprint recorded for it. Nasdaq's file itself is read, and checked in the
 same way, only when that cut has to be made again (see ofi.prepare).
+
+The last step needs QuantLab, a separate project, in a folder beside this
+one (ofi.quantlab_run says where and how to get it). It is only read.
 """
 
 from __future__ import annotations
@@ -27,7 +31,17 @@ from __future__ import annotations
 import time
 from types import ModuleType
 
-from ofi import day_checks, day_choice, imbalance, lobster, prepare, profile, regression_plots, regressions
+from ofi import (
+    day_checks,
+    day_choice,
+    imbalance,
+    lobster,
+    prepare,
+    profile,
+    quantlab_run,
+    regression_plots,
+    regressions,
+)
 
 # Each step is a module whose run() function can be called with no arguments.
 STEPS: tuple[tuple[ModuleType, str], ...] = (
@@ -39,6 +53,7 @@ STEPS: tuple[tuple[ModuleType, str], ...] = (
     (imbalance, "compute the order flow imbalance and cut it into windows"),
     (regressions, "fit the regressions and their intervals"),
     (regression_plots, "draw the figures of the regressions"),
+    (quantlab_run, "run the simulated exchange once and measure it the same way"),
 )
 
 
