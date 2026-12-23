@@ -1,0 +1,477 @@
+{
+  "window_seconds": [
+    10,
+    1,
+    60
+  ],
+  "analysis_window": [
+    "10:00:00.000000000",
+    "15:30:00.000000000"
+  ],
+  "days": {
+    "2019-03-27": {
+      "AAPL": {
+        "rows_in_regular_session": 2097418,
+        "rows_that_do_not_end_a_message": 136647,
+        "in_analysis_window": {
+          "rows": 1626425,
+          "rows_that_change_the_best_quotes": 509446,
+          "sum_of_imbalance_shares": -201705,
+          "sum_of_imbalance_by_row_shares": -177957,
+          "rows_where_the_two_measures_differ": 7289
+        },
+        "windows": {
+          "10s": {
+            "windows": 1980,
+            "windows_with_price_change_known": 1980,
+            "windows_with_no_imbalance": 2,
+            "windows_with_no_price_change": 98,
+            "windows_where_the_two_measures_differ": 1262,
+            "ofi_mean_shares": -101.87121212121212,
+            "ofi_standard_deviation_shares": 5069.906650247407,
+            "abs_mid_change_mean_ticks": 3.912121212121212,
+            "depth_mean_shares": 275.1221316768744
+          },
+          "1s": {
+            "windows": 19800,
+            "windows_with_price_change_known": 19800,
+            "windows_with_no_imbalance": 1380,
+            "windows_with_no_price_change": 5860,
+            "windows_where_the_two_measures_differ": 2653,
+            "ofi_mean_shares": -10.187121212121212,
+            "ofi_standard_deviation_shares": 1552.0027361902012,
+            "abs_mid_change_mean_ticks": 1.0407070707070707,
+            "depth_mean_shares": 275.12213167687446
+          },
+          "60s": {
+            "windows": 330,
+            "windows_with_price_change_known": 330,
+            "windows_with_no_imbalance": 0,
+            "windows_with_no_price_change": 6,
+            "windows_where_the_two_measures_differ": 310,
+            "ofi_mean_shares": -611.2272727272727,
+            "ofi_standard_deviation_shares": 11855.263776209673,
+            "abs_mid_change_mean_ticks": 9.73939393939394,
+            "depth_mean_shares": 275.12213167687435
+          }
+        }
+      },
+      "AMZN": {
+        "rows_in_regular_session": 1328219,
+        "rows_that_do_not_end_a_message": 97623,
+        "in_analysis_window": {
+          "rows": 1060564,
+          "rows_that_change_the_best_quotes": 114379,
+          "sum_of_imbalance_shares": -155648,
+          "sum_of_imbalance_by_row_shares": -218920,
+          "rows_where_the_two_measures_differ": 6300
+        },
+        "windows": {
+          "10s": {
+            "windows": 1980,
+            "windows_with_price_change_known": 1980,
+            "windows_with_no_imbalance": 13,
+            "windows_with_no_price_change": 28,
+            "windows_where_the_two_measures_differ": 561,
+            "ofi_mean_shares": -78.610101010101,
+            "ofi_standard_deviation_shares": 769.504011653266,
+            "abs_mid_change_mean_ticks": 35.54848484848485,
+            "depth_mean_shares": 48.222372250169066
+          },
+          "1s": {
+            "windows": 19800,
+            "windows_with_price_change_known": 19800,
+            "windows_with_no_imbalance": 7355,
+            "windows_with_no_price_change": 8843,
+            "windows_where_the_two_measures_differ": 1100,
+            "ofi_mean_shares": -7.861010101010101,
+            "ofi_standard_deviation_shares": 202.16259522927018,
+            "abs_mid_change_mean_ticks": 7.302272727272728,
+            "depth_mean_shares": 48.22237225016907
+          },
+          "60s": {
+            "windows": 330,
+            "windows_with_price_change_known": 330,
+            "windows_with_no_imbalance": 0,
+            "windows_with_no_price_change": 0,
+            "windows_where_the_two_measures_differ": 224,
+            "ofi_mean_shares": -471.6606060606061,
+            "ofi_standard_deviation_shares": 2528.8276149920016,
+            "abs_mid_change_mean_ticks": 91.2,
+            "depth_mean_shares": 48.222372250169066
+          }
+        }
+      },
+      "GOOG": {
+        "rows_in_regular_session": 1546323,
+        "rows_that_do_not_end_a_message": 117485,
+        "in_analysis_window": {
+          "rows": 1243215,
+          "rows_that_change_the_best_quotes": 106914,
+          "sum_of_imbalance_shares": -577368,
+          "sum_of_imbalance_by_row_shares": -670533,
+          "rows_where_the_two_measures_differ": 15209
+        },
+        "windows": {
+          "10s": {
+            "windows": 1980,
+            "windows_with_price_change_known": 1980,
+            "windows_with_no_imbalance": 62,
+            "windows_with_no_price_change": 165,
+            "windows_where_the_two_measures_differ": 1026,
+            "ofi_mean_shares": -291.6,
+            "ofi_standard_deviation_shares": 813.2821814226012,
+            "abs_mid_change_mean_ticks": 20.065656565656564,
+            "depth_mean_shares": 63.960160852539644
+          },
+          "1s": {
+            "windows": 19800,
+            "windows_with_price_change_known": 19800,
+            "windows_with_no_imbalance": 8668,
+            "windows_with_no_price_change": 11100,
+            "windows_where_the_two_measures_differ": 2259,
+            "ofi_mean_shares": -29.16,
+            "ofi_standard_deviation_shares": 189.2486195671747,
+            "abs_mid_change_mean_ticks": 3.603030303030303,
+            "depth_mean_shares": 63.96016085253965
+          },
+          "60s": {
+            "windows": 330,
+            "windows_with_price_change_known": 330,
+            "windows_with_no_imbalance": 0,
+            "windows_with_no_price_change": 0,
+            "windows_where_the_two_measures_differ": 301,
+            "ofi_mean_shares": -1749.6,
+            "ofi_standard_deviation_shares": 2968.7275349717925,
+            "abs_mid_change_mean_ticks": 60.24848484848485,
+            "depth_mean_shares": 63.96016085253965
+          }
+        }
+      },
+      "INTC": {
+        "rows_in_regular_session": 1496352,
+        "rows_that_do_not_end_a_message": 89623,
+        "in_analysis_window": {
+          "rows": 1179192,
+          "rows_that_change_the_best_quotes": 759176,
+          "sum_of_imbalance_shares": 59021,
+          "sum_of_imbalance_by_row_shares": 63734,
+          "rows_where_the_two_measures_differ": 5992
+        },
+        "windows": {
+          "10s": {
+            "windows": 1980,
+            "windows_with_price_change_known": 1980,
+            "windows_with_no_imbalance": 11,
+            "windows_with_no_price_change": 742,
+            "windows_where_the_two_measures_differ": 133,
+            "ofi_mean_shares": 29.808585858585857,
+            "ofi_standard_deviation_shares": 13714.560574646986,
+            "abs_mid_change_mean_ticks": 0.901010101010101,
+            "depth_mean_shares": 1683.7264504098682
+          },
+          "1s": {
+            "windows": 19800,
+            "windows_with_price_change_known": 19800,
+            "windows_with_no_imbalance": 1785,
+            "windows_with_no_price_change": 16574,
+            "windows_where_the_two_measures_differ": 147,
+            "ofi_mean_shares": 2.9808585858585857,
+            "ofi_standard_deviation_shares": 4597.997505342031,
+            "abs_mid_change_mean_ticks": 0.17,
+            "depth_mean_shares": 1683.7264504098682
+          },
+          "60s": {
+            "windows": 330,
+            "windows_with_price_change_known": 330,
+            "windows_with_no_imbalance": 0,
+            "windows_with_no_price_change": 50,
+            "windows_where_the_two_measures_differ": 111,
+            "ofi_mean_shares": 178.85151515151514,
+            "ofi_standard_deviation_shares": 29496.328761602446,
+            "abs_mid_change_mean_ticks": 2.1515151515151514,
+            "depth_mean_shares": 1683.7264504098682
+          }
+        }
+      },
+      "MSFT": {
+        "rows_in_regular_session": 2269613,
+        "rows_that_do_not_end_a_message": 155439,
+        "in_analysis_window": {
+          "rows": 1828512,
+          "rows_that_change_the_best_quotes": 1044542,
+          "sum_of_imbalance_shares": -74879,
+          "sum_of_imbalance_by_row_shares": -5668,
+          "rows_where_the_two_measures_differ": 4735
+        },
+        "windows": {
+          "10s": {
+            "windows": 1980,
+            "windows_with_price_change_known": 1980,
+            "windows_with_no_imbalance": 1,
+            "windows_with_no_price_change": 310,
+            "windows_where_the_two_measures_differ": 1072,
+            "ofi_mean_shares": -37.817676767676765,
+            "ofi_standard_deviation_shares": 6557.256418953099,
+            "abs_mid_change_mean_ticks": 1.9484848484848485,
+            "depth_mean_shares": 600.5149992818311
+          },
+          "1s": {
+            "windows": 19800,
+            "windows_with_price_change_known": 19800,
+            "windows_with_no_imbalance": 1230,
+            "windows_with_no_price_change": 10647,
+            "windows_where_the_two_measures_differ": 1962,
+            "ofi_mean_shares": -3.781767676767677,
+            "ofi_standard_deviation_shares": 2046.3558184155847,
+            "abs_mid_change_mean_ticks": 0.507020202020202,
+            "depth_mean_shares": 600.5149992818313
+          },
+          "60s": {
+            "windows": 330,
+            "windows_with_price_change_known": 330,
+            "windows_with_no_imbalance": 0,
+            "windows_with_no_price_change": 24,
+            "windows_where_the_two_measures_differ": 296,
+            "ofi_mean_shares": -226.9060606060606,
+            "ofi_standard_deviation_shares": 16166.654259103763,
+            "abs_mid_change_mean_ticks": 5.0181818181818185,
+            "depth_mean_shares": 600.5149992818313
+          }
+        }
+      }
+    },
+    "2012-06-21": {
+      "AAPL": {
+        "rows_in_regular_session": 400391,
+        "rows_that_do_not_end_a_message": 0,
+        "in_analysis_window": {
+          "rows": 309538,
+          "rows_that_change_the_best_quotes": 76683,
+          "sum_of_imbalance_shares": -130088,
+          "sum_of_imbalance_by_row_shares": -130088,
+          "rows_where_the_two_measures_differ": 0
+        },
+        "windows": {
+          "10s": {
+            "windows": 1980,
+            "windows_with_price_change_known": 1980,
+            "windows_with_no_imbalance": 20,
+            "windows_with_no_price_change": 95,
+            "windows_where_the_two_measures_differ": 0,
+            "ofi_mean_shares": -65.7010101010101,
+            "ofi_standard_deviation_shares": 1590.9936352311797,
+            "abs_mid_change_mean_ticks": 7.16969696969697,
+            "depth_mean_shares": 151.07074867942825
+          },
+          "1s": {
+            "windows": 19800,
+            "windows_with_price_change_known": 19800,
+            "windows_with_no_imbalance": 8356,
+            "windows_with_no_price_change": 10536,
+            "windows_where_the_two_measures_differ": 0,
+            "ofi_mean_shares": -6.57010101010101,
+            "ofi_standard_deviation_shares": 412.4273832039714,
+            "abs_mid_change_mean_ticks": 1.4873737373737375,
+            "depth_mean_shares": 151.07074867942828
+          },
+          "60s": {
+            "windows": 330,
+            "windows_with_price_change_known": 330,
+            "windows_with_no_imbalance": 0,
+            "windows_with_no_price_change": 1,
+            "windows_where_the_two_measures_differ": 0,
+            "ofi_mean_shares": -394.2060606060606,
+            "ofi_standard_deviation_shares": 5022.582316357116,
+            "abs_mid_change_mean_ticks": 19.042424242424243,
+            "depth_mean_shares": 151.07074867942825
+          }
+        }
+      },
+      "AMZN": {
+        "rows_in_regular_session": 269748,
+        "rows_that_do_not_end_a_message": 0,
+        "in_analysis_window": {
+          "rows": 218710,
+          "rows_that_change_the_best_quotes": 43218,
+          "sum_of_imbalance_shares": -28056,
+          "sum_of_imbalance_by_row_shares": -28056,
+          "rows_where_the_two_measures_differ": 0
+        },
+        "windows": {
+          "10s": {
+            "windows": 1980,
+            "windows_with_price_change_known": 1980,
+            "windows_with_no_imbalance": 149,
+            "windows_with_no_price_change": 338,
+            "windows_where_the_two_measures_differ": 0,
+            "ofi_mean_shares": -14.16969696969697,
+            "ofi_standard_deviation_shares": 1466.4100246090054,
+            "abs_mid_change_mean_ticks": 3.867424242424242,
+            "depth_mean_shares": 178.75004258275567
+          },
+          "1s": {
+            "windows": 19800,
+            "windows_with_price_change_known": 19800,
+            "windows_with_no_imbalance": 11988,
+            "windows_with_no_price_change": 14218,
+            "windows_where_the_two_measures_differ": 0,
+            "ofi_mean_shares": -1.416969696969697,
+            "ofi_standard_deviation_shares": 529.3517466250984,
+            "abs_mid_change_mean_ticks": 0.643510101010101,
+            "depth_mean_shares": 178.7500425827557
+          },
+          "60s": {
+            "windows": 330,
+            "windows_with_price_change_known": 330,
+            "windows_with_no_imbalance": 0,
+            "windows_with_no_price_change": 7,
+            "windows_where_the_two_measures_differ": 0,
+            "ofi_mean_shares": -85.01818181818182,
+            "ofi_standard_deviation_shares": 3179.2500759237428,
+            "abs_mid_change_mean_ticks": 11.368181818181819,
+            "depth_mean_shares": 178.75004258275567
+          }
+        }
+      },
+      "GOOG": {
+        "rows_in_regular_session": 147916,
+        "rows_that_do_not_end_a_message": 0,
+        "in_analysis_window": {
+          "rows": 118877,
+          "rows_that_change_the_best_quotes": 33495,
+          "sum_of_imbalance_shares": -50345,
+          "sum_of_imbalance_by_row_shares": -50345,
+          "rows_where_the_two_measures_differ": 0
+        },
+        "windows": {
+          "10s": {
+            "windows": 1980,
+            "windows_with_price_change_known": 1980,
+            "windows_with_no_imbalance": 161,
+            "windows_with_no_price_change": 302,
+            "windows_where_the_two_measures_differ": 0,
+            "ofi_mean_shares": -25.42676767676768,
+            "ofi_standard_deviation_shares": 566.83602881973,
+            "abs_mid_change_mean_ticks": 6.781060606060606,
+            "depth_mean_shares": 151.6461756666261
+          },
+          "1s": {
+            "windows": 19800,
+            "windows_with_price_change_known": 19800,
+            "windows_with_no_imbalance": 12853,
+            "windows_with_no_price_change": 14862,
+            "windows_where_the_two_measures_differ": 0,
+            "ofi_mean_shares": -2.5426767676767676,
+            "ofi_standard_deviation_shares": 164.66702447008714,
+            "abs_mid_change_mean_ticks": 1.0629040404040404,
+            "depth_mean_shares": 151.64617566662614
+          },
+          "60s": {
+            "windows": 330,
+            "windows_with_price_change_known": 330,
+            "windows_with_no_imbalance": 0,
+            "windows_with_no_price_change": 2,
+            "windows_where_the_two_measures_differ": 0,
+            "ofi_mean_shares": -152.56060606060606,
+            "ofi_standard_deviation_shares": 1590.714929104974,
+            "abs_mid_change_mean_ticks": 18.759090909090908,
+            "depth_mean_shares": 151.64617566662614
+          }
+        }
+      },
+      "INTC": {
+        "rows_in_regular_session": 624040,
+        "rows_that_do_not_end_a_message": 0,
+        "in_analysis_window": {
+          "rows": 458160,
+          "rows_that_change_the_best_quotes": 290100,
+          "sum_of_imbalance_shares": -1915316,
+          "sum_of_imbalance_by_row_shares": -1915316,
+          "rows_where_the_two_measures_differ": 0
+        },
+        "windows": {
+          "10s": {
+            "windows": 1980,
+            "windows_with_price_change_known": 1980,
+            "windows_with_no_imbalance": 10,
+            "windows_with_no_price_change": 1532,
+            "windows_where_the_two_measures_differ": 0,
+            "ofi_mean_shares": -967.3313131313131,
+            "ofi_standard_deviation_shares": 25321.19672830934,
+            "abs_mid_change_mean_ticks": 0.25555555555555554,
+            "depth_mean_shares": 13625.087610855879
+          },
+          "1s": {
+            "windows": 19800,
+            "windows_with_price_change_known": 19800,
+            "windows_with_no_imbalance": 4204,
+            "windows_with_no_price_change": 19125,
+            "windows_where_the_two_measures_differ": 0,
+            "ofi_mean_shares": -96.73313131313131,
+            "ofi_standard_deviation_shares": 7849.767107043575,
+            "abs_mid_change_mean_ticks": 0.03308080808080808,
+            "depth_mean_shares": 13625.087610855879
+          },
+          "60s": {
+            "windows": 330,
+            "windows_with_price_change_known": 330,
+            "windows_with_no_imbalance": 0,
+            "windows_with_no_price_change": 110,
+            "windows_where_the_two_measures_differ": 0,
+            "ofi_mean_shares": -5803.987878787879,
+            "ofi_standard_deviation_shares": 68352.98188371149,
+            "abs_mid_change_mean_ticks": 1.087878787878788,
+            "depth_mean_shares": 13625.087610855879
+          }
+        }
+      },
+      "MSFT": {
+        "rows_in_regular_session": 668765,
+        "rows_that_do_not_end_a_message": 0,
+        "in_analysis_window": {
+          "rows": 511299,
+          "rows_that_change_the_best_quotes": 303821,
+          "sum_of_imbalance_shares": -2783544,
+          "sum_of_imbalance_by_row_shares": -2783544,
+          "rows_where_the_two_measures_differ": 0
+        },
+        "windows": {
+          "10s": {
+            "windows": 1980,
+            "windows_with_price_change_known": 1980,
+            "windows_with_no_imbalance": 15,
+            "windows_with_no_price_change": 1326,
+            "windows_where_the_two_measures_differ": 0,
+            "ofi_mean_shares": -1405.830303030303,
+            "ofi_standard_deviation_shares": 31780.51446545867,
+            "abs_mid_change_mean_ticks": 0.39141414141414144,
+            "depth_mean_shares": 11190.299798840533
+          },
+          "1s": {
+            "windows": 19800,
+            "windows_with_price_change_known": 19800,
+            "windows_with_no_imbalance": 5798,
+            "windows_with_no_price_change": 18812,
+            "windows_where_the_two_measures_differ": 0,
+            "ofi_mean_shares": -140.5830303030303,
+            "ofi_standard_deviation_shares": 10001.938088920448,
+            "abs_mid_change_mean_ticks": 0.05045454545454545,
+            "depth_mean_shares": 11190.299798840535
+          },
+          "60s": {
+            "windows": 330,
+            "windows_with_price_change_known": 330,
+            "windows_with_no_imbalance": 0,
+            "windows_with_no_price_change": 99,
+            "windows_where_the_two_measures_differ": 0,
+            "ofi_mean_shares": -8434.981818181817,
+            "ofi_standard_deviation_shares": 79275.1708563892,
+            "abs_mid_change_mean_ticks": 1.3303030303030303,
+            "depth_mean_shares": 11190.299798840535
+          }
+        }
+      }
+    }
+  }
+}
