@@ -1,0 +1,74 @@
+{
+  "quantlab": {
+    "commit": "65dd2f9654acb9a8ea7b252d2cb38b2902e90a99",
+    "simulator_version": "1.0.0",
+    "settings": "the defaults of quantlab.market.config.SimulationConfig",
+    "default_settings": {
+      "seed": 42,
+      "duration_us": 5000000,
+      "tick_size": "0.01",
+      "opening_reference_ticks": 10000,
+      "initial_latent_ticks": 10000,
+      "latent_step_us": 1000000,
+      "latent_sigma_ticks": 2.0,
+      "noise_rate_per_second": 1.0,
+      "liquidity_rate_per_second": 0.6,
+      "noise_price_radius_ticks": 2,
+      "noise_max_quantity": 4,
+      "liquidity_max_quantity": 3,
+      "max_events": 10000,
+      "informed_rate_per_second": 0.0,
+      "signal_noise_ticks": 2.0,
+      "informed_prior_sd_ticks": 8.0,
+      "informed_cost_ticks": 0.25,
+      "informed_minimum_edge_ticks": 0.25,
+      "informed_uncertainty_multiplier": 0.5,
+      "markout_horizons_events": [
+        1,
+        5,
+        20
+      ]
+    }
+  },
+  "run": {
+    "session_seconds": 5.0,
+    "events": 12,
+    "events_by_kind": {
+      "latent_update": 5,
+      "liquidity_arrival": 3,
+      "noise_arrival": 4
+    },
+    "orders_submitted": 7,
+    "orders_per_second": 1.4,
+    "trades": 2,
+    "states_with_bid_and_ask": 0,
+    "share_of_time_with_bid_and_ask": 0.0,
+    "events_with_imbalance_defined": 0,
+    "windows": {
+      "10s": {
+        "whole_windows_in_the_session": 0,
+        "windows_with_imbalance_defined": 0,
+        "windows_with_price_change_defined": 0,
+        "windows_with_both": 0,
+        "fitted": false,
+        "reason": "fewer than 30 windows have both numbers"
+      },
+      "1s": {
+        "whole_windows_in_the_session": 5,
+        "windows_with_imbalance_defined": 0,
+        "windows_with_price_change_defined": 0,
+        "windows_with_both": 0,
+        "fitted": false,
+        "reason": "fewer than 30 windows have both numbers"
+      },
+      "60s": {
+        "whole_windows_in_the_session": 0,
+        "windows_with_imbalance_defined": 0,
+        "windows_with_price_change_defined": 0,
+        "windows_with_both": 0,
+        "fitted": false,
+        "reason": "fewer than 30 windows have both numbers"
+      }
+    }
+  }
+}
