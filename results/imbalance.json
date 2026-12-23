@@ -17,6 +17,8 @@
           "rows": 1626425,
           "rows_that_change_the_best_quotes": 509446,
           "sum_of_imbalance_shares": -201705,
+          "sum_of_absolute_imbalance_shares": 76350089,
+          "share_of_absolute_imbalance_at_unchanged_prices": 0.7629060131154529,
           "sum_of_imbalance_by_row_shares": -177957,
           "rows_where_the_two_measures_differ": 7289,
           "messages_where_the_two_measures_differ": 3722
@@ -64,6 +66,8 @@
           "rows": 1060564,
           "rows_that_change_the_best_quotes": 114379,
           "sum_of_imbalance_shares": -155648,
+          "sum_of_absolute_imbalance_shares": 4763058,
+          "share_of_absolute_imbalance_at_unchanged_prices": 0.2805328005663588,
           "sum_of_imbalance_by_row_shares": -218920,
           "rows_where_the_two_measures_differ": 6300,
           "messages_where_the_two_measures_differ": 2460
@@ -111,6 +115,8 @@
           "rows": 1243215,
           "rows_that_change_the_best_quotes": 106914,
           "sum_of_imbalance_shares": -577368,
+          "sum_of_absolute_imbalance_shares": 4406332,
+          "share_of_absolute_imbalance_at_unchanged_prices": 0.4070553467146824,
           "sum_of_imbalance_by_row_shares": -670533,
           "rows_where_the_two_measures_differ": 15209,
           "messages_where_the_two_measures_differ": 6134
@@ -158,6 +164,8 @@
           "rows": 1179192,
           "rows_that_change_the_best_quotes": 759176,
           "sum_of_imbalance_shares": 59021,
+          "sum_of_absolute_imbalance_shares": 256187395,
+          "share_of_absolute_imbalance_at_unchanged_prices": 0.9829267126901384,
           "sum_of_imbalance_by_row_shares": 63734,
           "rows_where_the_two_measures_differ": 5992,
           "messages_where_the_two_measures_differ": 158
@@ -205,6 +213,8 @@
           "rows": 1828512,
           "rows_that_change_the_best_quotes": 1044542,
           "sum_of_imbalance_shares": -74879,
+          "sum_of_absolute_imbalance_shares": 116710681,
+          "share_of_absolute_imbalance_at_unchanged_prices": 0.9407589182004688,
           "sum_of_imbalance_by_row_shares": -5668,
           "rows_where_the_two_measures_differ": 4735,
           "messages_where_the_two_measures_differ": 2612
@@ -254,6 +264,8 @@
           "rows": 309538,
           "rows_that_change_the_best_quotes": 76683,
           "sum_of_imbalance_shares": -130088,
+          "sum_of_absolute_imbalance_shares": 6390492,
+          "share_of_absolute_imbalance_at_unchanged_prices": 0.3700837118644386,
           "sum_of_imbalance_by_row_shares": -130088,
           "rows_where_the_two_measures_differ": 0,
           "messages_where_the_two_measures_differ": 0
@@ -301,6 +313,8 @@
           "rows": 218710,
           "rows_that_change_the_best_quotes": 43218,
           "sum_of_imbalance_shares": -28056,
+          "sum_of_absolute_imbalance_shares": 3690030,
+          "share_of_absolute_imbalance_at_unchanged_prices": 0.4368590499264234,
           "sum_of_imbalance_by_row_shares": -28056,
           "rows_where_the_two_measures_differ": 0,
           "messages_where_the_two_measures_differ": 0
@@ -348,6 +362,8 @@
           "rows": 118877,
           "rows_that_change_the_best_quotes": 33495,
           "sum_of_imbalance_shares": -50345,
+          "sum_of_absolute_imbalance_shares": 2483741,
+          "share_of_absolute_imbalance_at_unchanged_prices": 0.43219079606126404,
           "sum_of_imbalance_by_row_shares": -50345,
           "rows_where_the_two_measures_differ": 0,
           "messages_where_the_two_measures_differ": 0
@@ -395,6 +411,8 @@
           "rows": 458160,
           "rows_that_change_the_best_quotes": 290100,
           "sum_of_imbalance_shares": -1915316,
+          "sum_of_absolute_imbalance_shares": 136841496,
+          "share_of_absolute_imbalance_at_unchanged_prices": 0.9925284213496175,
           "sum_of_imbalance_by_row_shares": -1915316,
           "rows_where_the_two_measures_differ": 0,
           "messages_where_the_two_measures_differ": 0
@@ -442,6 +460,8 @@
           "rows": 511299,
           "rows_that_change_the_best_quotes": 303821,
           "sum_of_imbalance_shares": -2783544,
+          "sum_of_absolute_imbalance_shares": 174134920,
+          "share_of_absolute_imbalance_at_unchanged_prices": 0.9903316175756132,
           "sum_of_imbalance_by_row_shares": -2783544,
           "rows_where_the_two_measures_differ": 0,
           "messages_where_the_two_measures_differ": 0
