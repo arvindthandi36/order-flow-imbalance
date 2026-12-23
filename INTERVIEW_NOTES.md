@@ -438,33 +438,37 @@ would look at shorter horizons and at whether the effect is larger than half the
 ### Part 6: the simulated exchange
 
 **The idea.** Run the same measurement on QuantLab, a simulator with a real matching engine and made-up traders,
-with its default settings, and explain any difference from the real market.
+and explain any difference from the real market. The market is the one of QuantLab's own market-making study: a
+market maker that re-places a bid and an ask every second, noise traders with limit orders around the mid
+price, liquidity traders with market orders, and informed traders with a noisy view of a hidden value. I ran
+the 1,000 sessions of 30 seconds that the study registered for its evaluation (seeds from `docs/learning/phase_05/evaluation/registration.json`), and 45 long sessions of 600 seconds with the first 45 of those seeds and nothing but the length of the session changed. Each is run under both of the study's quoting policies. 2,000 of the 2,000 runs of the study's own sessions have exactly the number of events the study recorded for them, which checks the seeds, the arrival rates and the length, though not the quoting policy.
 
-|  | QuantLab, default settings | Nasdaq, 27 March 2019, five stocks, hours kept |
-| --- | ---: | ---: |
-| Seconds of trading measured | 5 | 19,800 |
-| New limit orders a second | 0.8 | 26.5 to 45.9 |
-| Trades with displayed orders | 2 | 7,162 to 39,908 |
-| Share of the time with both a bid and an ask | 0.0% | 100.0% to 100.0% |
-| Order events with an imbalance defined | 0 of 7 | all of 1,060,564 to 1,828,512 rows |
-| 10 second windows with imbalance and price change | 0 of 0 | 1,980 to 1,980 of 1,980 |
-| 1 second windows with imbalance and price change | 0 of 5 | 19,800 to 19,800 of 19,800 |
-| Price change on imbalance, 10 second windows | no line: fewer than 30 windows have both numbers | R² 0.302 to 0.893 |
+|  | Time with a bid and an ask | Average depth (shares a side) | Windows used | Slope (ticks per share) | Slope × depth | R² [95% interval] | Empty side as no shares: windows | Empty side as no shares: slope × depth | Empty side as no shares: R² |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| QuantLab, 45 sessions of 600 s, fixed quotes | 77.9% | 2.83 | 1,064 of 2,700 | 0.2585 | 0.731 | 0.632 [0.594, 0.668] | 1,620 | 0.783 | 0.601 |
+| QuantLab, 45 sessions of 600 s, inventory-aware quotes | 98.2% | 2.82 | 2,144 of 2,700 | 0.3396 | 0.958 | 0.670 [0.645, 0.694] | 2,496 | 1.045 | 0.640 |
+| QuantLab, 1,000 sessions of 30 s, fixed quotes | 85.1% | 2.59 | 447 of 3,000 | 0.2048 | 0.530 | 0.622 [0.571, 0.676] | 1,282 | 0.712 | 0.586 |
+| QuantLab, 1,000 sessions of 30 s, inventory-aware quotes | 92.0% | 2.58 | 723 of 3,000 | 0.2867 | 0.740 | 0.632 [0.596, 0.667] | 1,599 | 1.122 | 0.571 |
+| Nasdaq, 27 March 2019, five stocks, hours kept | 100.0% | 48.2 to 1,683.7 | 1,980 of 1,980 | 0.00009 to 0.04095 | 0.145 to 1.975 | 0.302 to 0.893 | the same windows | the same | the same |
 
-**Question 1. Your simulator comparison produced no regression at all. Is that a failure?**
-It is the honest result of running the default settings, and it is informative. Order flow imbalance needs a
-best bid and a best ask before and after each event. The default run is 5
-seconds, starts with an empty book, and has 7 orders; the book is never
-two-sided. The measure presupposes a continuously quoted market, which in real life is supplied by market
-makers. So the gap is not "the simulator gives a different slope"; it is "the default simulated market lacks
-the feature that makes the quantity defined". I did not change the settings to get a nicer picture, because the
-task was the default run; a calibrated run is the obvious next step.
+**Question 1. How do the simulated slope and R² compare with the real ones, and what explains the gap?**
+At 10 seconds, by the rule I used for the real data, R² is 0.632 (fixed quotes) and 0.670 (inventory-aware quotes) in the long sessions and 0.622 (fixed quotes) and 0.632 (inventory-aware quotes) in the study's own, against 0.302 to 0.893 for the five stocks on 27 March 2019 (average 0.663). The slope times the average depth is 0.731 (fixed quotes) and 0.958 (inventory-aware quotes) in the long sessions and 0.530 (fixed quotes) and 0.740 (inventory-aware quotes) in the study's own, against 0.145 to 1.975 for the five stocks; the stylised model gives
+0.5. So the simulation reproduces the straight line, with an R² inside the real range and near its average.
+The slope times depth is inside the real range too, but it is not one number: it runs from about one to a little over two
+times the model's 0.5 depending on the quoting policy, the length of the session and how I treat instants when
+the book has no bid or no ask. In the long sessions the book lacks a bid or an ask for 22.1% (fixed quotes) and 1.8% (inventory-aware quotes) of the time; of 2,700 ten-second windows the rule of the real data keeps 1,064 (fixed quotes) and 2,144 (inventory-aware quotes) and the extension 1,620 (fixed quotes) and 2,496 (inventory-aware quotes); the standard deviation of the price change in the windows kept is 4.08 (fixed quotes) and 6.35 (inventory-aware quotes) ticks by the first rule and 4.28 (fixed quotes) and 7.11 (inventory-aware quotes) by the second. In the study's own sessions the book lacks a bid or an ask for 14.9% (fixed quotes) and 8.0% (inventory-aware quotes) of the time; of 3,000 ten-second windows the rule of the real data keeps 447 (fixed quotes) and 723 (inventory-aware quotes) and the extension 1,282 (fixed quotes) and 1,599 (inventory-aware quotes); the standard deviation of the price change in the windows kept is 2.76 (fixed quotes) and 4.65 (inventory-aware quotes) ticks by the first rule and 3.91 (fixed quotes) and 7.53 (inventory-aware quotes) by the second. The windows the first rule keeps are calmer and
+give a lower slope, so I would quote the simulated slope as a range. Slopes per share are not comparable
+because the simulated book rests a few shares where real books rest tens to thousands, which is why I compare
+slope times depth. Two more caveats I would volunteer: the simulated mid price includes the market maker's own
+quotes, and noise traders price their orders around the current mid, so part of the relation is built into the
+simulation's rules; and my window edges fall exactly on the market maker's refresh times, which costs windows.
+With no settings at all, `run_simulation()` gives one session of 5 seconds and 7 orders with no market maker, in which the book has a bid and an ask together in 0 of 12 states, so no line can be fitted to it.
 
-**Question 2. If you did build a simulation that produced a high R², what would that tell you?**
+**Question 2. The simulation produced a high R². What does that tell you?**
 Less than it seems. If random traders add and remove orders in a book of roughly constant depth, the mid price
-*must* move in proportion to the net of additions and removals; that is the mechanics of derivation 2. So a
-high R² in simulation would show that the result is largely a property of how limit order books work, not of
-informed trading. That is consistent with the paper's stylised model, which derives the straight line from mechanics alone. What a simulation could add is a controlled test of
+*must* move in proportion to the net of additions and removals; that is the mechanics of derivation 2. So the
+high R² in simulation suggests that the result is largely a property of how limit order books work, not of
+informed trading; I did not run it without informed traders, so I cannot say how much they add. That is consistent with the paper's stylised model, which derives the straight line from mechanics alone. What a simulation could add is a controlled test of
 the depth law: change the depth, hold everything else fixed, and see whether the slope scales as 1 / depth,
 which the real data cannot do cleanly with five stocks.
 

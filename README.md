@@ -5,8 +5,15 @@ Impact of Order Book Events": over short intervals, the change in the mid price 
 function of the *order flow imbalance* at the best bid and ask, and the slope of that line is smaller for stocks
 with more shares resting at the best prices.
 
+## Key results
+
+* **Books.** The order books of 5 stocks were rebuilt from a Nasdaq ITCH file of 422,264,305 messages and checked: on 27 March 2019, 162,759 of the 162,759 executions of displayed orders that can be compared happened at the best bid or ask, 0 of 8,737,925 rows have the bid at or above the ask, and 0 rows show a change in the ten visible levels that their own message does not explain.
+* **Same window.** Price change on order flow imbalance in 10 second windows: on 27 March 2019 the average R² of the five stocks is 0.663, from 0.302 (GOOG) to 0.893 (MSFT); on 21 June 2012 the average R² of the five stocks is 0.570, from 0.331 (AMZN) to 0.852 (MSFT). The 95% interval of the slope is wholly above zero for 10 of 10 stock-days.
+* **Depth.** The slope falls as depth rises. Fitting slope = c / depth^λ, λ is 1.74 across the five stocks and 0.75 within stocks on 27 March 2019 and 1.26 across the five stocks and 1.07 within stocks on 21 June 2012.
+* **Next window.** The imbalance of one window explains at most 0.0118 of the variance of the next window's price change, over 10 stock-days.
+
 Every number quoted to digits below, and every count, is filled in by code from the files in `results/` (see
-[How to reproduce](#how-to-reproduce)). The sentences that sum the numbers up in words were written by hand and
+[How to reproduce](#how-to-reproduce)). The sentences that sum the numbers up in words are fixed text,
 checked against them.
 Numbers are printed to a fixed number of digits; the files keep every digit.
 
@@ -39,8 +46,7 @@ date
 with a fixed rule: Tuesday to Thursday, no FOMC meeting that day, no Item 2.02 (earnings) filing by any of the five companies within one business day. The Federal Reserve's meeting calendar and each company's earnings
 filings (Form 8-K, Item 2.02, from the SEC) are downloaded and saved for the screen. 6 of the 20 days screened pass
 (`results/day_choice.json` lists each day and why it fails); the earliest of them, 2019-03-27,
-was taken and fixed in `ofi.config` before any result was computed. 30 December 2019 fails the rule as a Monday,
-and was ruled out in any case: the week between Christmas and New Year trades thin. The screen is a first filter,
+was taken and fixed in `ofi.config` before any result was computed. The screen is a first filter,
 not a full news check.
 
 **Second day, and a note on LOBSTER.** The original plan was LOBSTER's free samples alone. The address usually
@@ -286,33 +292,58 @@ these two days it says almost nothing about the next 10 seconds.
 
 ### 5. The simulated exchange
 
-QuantLab (`github.com/arvindthandi36/quantlab`, commit `65dd2f9654acb9a8ea7b252d2cb38b2902e90a99`) was run once with its
-default settings, `run_simulation()` with no arguments, and its event record was put through the same steps.
+QuantLab (`github.com/arvindthandi36/quantlab`, commit `65dd2f9654acb9a8ea7b252d2cb38b2902e90a99`) is a simulated exchange:
+made-up traders send orders to a matching engine that fills by price, then time, as Nasdaq does. The market
+measured is the one of QuantLab's own market-making study (its `docs/learning/phase_05_report.md`): a market
+maker that cancels and re-places a bid and an ask every second, noise traders sending limit orders around the
+public mid price, liquidity traders sending market orders, and informed traders who see a noisy measurement of a
+hidden value and send one-unit orders at the best opposite quote, which trade at once. The settings are the
+study's, taken from its own function. The sessions are
+the 1,000 sessions of 30 seconds that the study registered for its evaluation (seeds from `docs/learning/phase_05/evaluation/registration.json`), and 45 long sessions of 600 seconds with the first 45 of those seeds and nothing but the length of the session changed. Each is run under both of the study's quoting policies. 2,000 of the 2,000 runs of the study's own sessions have exactly the number of events the study recorded for them, which checks the seeds, the arrival rates and the length, though not the quoting policy. QuantLab is only read: nothing in it is edited. Every event is turned into the best
+bid and ask after it, and the same imbalance and regression are applied, with the windows of all sessions of a
+set in one regression.
 
-|  | QuantLab, default settings | Nasdaq, 27 March 2019, five stocks, hours kept |
-| --- | ---: | ---: |
-| Seconds of trading measured | 5 | 19,800 |
-| New limit orders a second | 0.8 | 26.5 to 45.9 |
-| Trades with displayed orders | 2 | 7,162 to 39,908 |
-| Share of the time with both a bid and an ask | 0.0% | 100.0% to 100.0% |
-| Order events with an imbalance defined | 0 of 7 | all of 1,060,564 to 1,828,512 rows |
-| 10 second windows with imbalance and price change | 0 of 0 | 1,980 to 1,980 of 1,980 |
-| 1 second windows with imbalance and price change | 0 of 5 | 19,800 to 19,800 of 19,800 |
-| Price change on imbalance, 10 second windows | no line: fewer than 30 windows have both numbers | R² 0.302 to 0.893 |
+|  | Time with a bid and an ask | Average depth (shares a side) | Windows used | Slope (ticks per share) | Slope × depth | R² [95% interval] | Empty side as no shares: windows | Empty side as no shares: slope × depth | Empty side as no shares: R² |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| QuantLab, 45 sessions of 600 s, fixed quotes | 77.9% | 2.83 | 1,064 of 2,700 | 0.2585 | 0.731 | 0.632 [0.594, 0.668] | 1,620 | 0.783 | 0.601 |
+| QuantLab, 45 sessions of 600 s, inventory-aware quotes | 98.2% | 2.82 | 2,144 of 2,700 | 0.3396 | 0.958 | 0.670 [0.645, 0.694] | 2,496 | 1.045 | 0.640 |
+| QuantLab, 1,000 sessions of 30 s, fixed quotes | 85.1% | 2.59 | 447 of 3,000 | 0.2048 | 0.530 | 0.622 [0.571, 0.676] | 1,282 | 0.712 | 0.586 |
+| QuantLab, 1,000 sessions of 30 s, inventory-aware quotes | 92.0% | 2.58 | 723 of 3,000 | 0.2867 | 0.740 | 0.632 [0.596, 0.667] | 1,599 | 1.122 | 0.571 |
+| Nasdaq, 27 March 2019, five stocks, hours kept | 100.0% | 48.2 to 1,683.7 | 1,980 of 1,980 | 0.00009 to 0.04095 | 0.145 to 1.975 | 0.302 to 0.893 | the same windows | the same | the same |
 
-**The gap.** The regression cannot be run on the default simulation, and that is the result. The default session
-lasts 5 seconds, starts from an empty book, and receives
-7 orders (limit orders from noise traders at an average rate of
-1 a second and market orders at
-0.6 a second, no informed traders, and no
-market maker). Order flow imbalance is defined only between two states
-that each have a best bid and a best ask, and in this run the book never has both at once
-(0 of 12 states), so not one event has an
-imbalance and no 10 second window fits inside the session. The real market differs in exactly the things the
-measure depends on: a book that has both a bid and an ask throughout the hours kept, tens of new orders a
-second on the main day, and hours of data. The simulator's matching engine is not at fault (it fills by price then time, as
-Nasdaq does); the default *market* is a short teaching demo, not a calibrated one. A fair comparison would need a
-longer run with resting two-sided liquidity, which means changing the defaults and is listed under next steps.
+The simulated book sometimes has no bid or no ask, which the real books never do in the hours kept. "Windows
+used" follows the rule of the real data: a window with any such instant is left out. The last three columns
+use an extension made for this comparison, in which an empty side counts as a quote of no shares (see
+`ofi.quantlab_run`). The first window of every session is left out under both rules.
+
+**The comparison.** At 10 seconds, by the rule used for the real data, R² is 0.632 (fixed quotes) and 0.670 (inventory-aware quotes) in the long sessions and 0.622 (fixed quotes) and 0.632 (inventory-aware quotes) in the study's own, against 0.302 to 0.893 for the five stocks on 27 March 2019 (average 0.663). The slope times the average depth is 0.731 (fixed quotes) and 0.958 (inventory-aware quotes) in the long sessions and 0.530 (fixed quotes) and 0.740 (inventory-aware quotes) in the study's own, against 0.145 to 1.975 for the five stocks; the
+paper's stylised model gives 0.5. So the simulated market shows the same straight-line relation, with an R²
+inside the range of the real stocks and near their average, and a slope times depth that is inside the real
+range and, depending on the policy, the rule and the length of the session, from about one to a little over two
+times the stylised model's value. For other window lengths in the long sessions, at 1 second R² is 0.452 (fixed quotes) and 0.422 (inventory-aware quotes), against 0.295 to 0.819 for the five stocks; at 60 seconds R² is 0.763 (fixed quotes) and 0.783 (inventory-aware quotes), against 0.349 to 0.852 for the five stocks.
+
+**The gaps.** Five things differ, and each limits the comparison.
+
+* *The simulated book is sometimes one-sided.* In the long sessions the book lacks a bid or an ask for 22.1% (fixed quotes) and 1.8% (inventory-aware quotes) of the time; of 2,700 ten-second windows the rule of the real data keeps 1,064 (fixed quotes) and 2,144 (inventory-aware quotes) and the extension 1,620 (fixed quotes) and 2,496 (inventory-aware quotes); the standard deviation of the price change in the windows kept is 4.08 (fixed quotes) and 6.35 (inventory-aware quotes) ticks by the first rule and 4.28 (fixed quotes) and 7.11 (inventory-aware quotes) by the second. In the study's own sessions the book lacks a bid or an ask for 14.9% (fixed quotes) and 8.0% (inventory-aware quotes) of the time; of 3,000 ten-second windows the rule of the real data keeps 447 (fixed quotes) and 723 (inventory-aware quotes) and the extension 1,282 (fixed quotes) and 1,599 (inventory-aware quotes); the standard deviation of the price change in the windows kept is 2.76 (fixed quotes) and 4.65 (inventory-aware quotes) ticks by the first rule and 3.91 (fixed quotes) and 7.53 (inventory-aware quotes) by the second. The windows the first rule keeps are
+  calmer and give a lower slope than the second rule's; R² differs less. The simulated slope is therefore known
+  only to within the difference between the two rules.
+* *Part of the relation is built in.* Noise and liquidity traders choose side and size at random, and noise
+  traders price their orders around the current public mid price. Informed traders arrive at random times but
+  trade towards the hidden value. The mid price measured includes the market maker's own quotes, which it
+  re-centres every second. Orders a second in the study's sessions: with fixed quotes, 1.89 the market maker's re-placed quotes, 1.00 noise traders' limit orders, 0.56 informed traders' orders and 0.60 liquidity traders' market orders; with inventory-aware quotes, 2.00 the market maker's re-placed quotes, 1.00 noise traders' limit orders, 0.63 informed traders' orders and 0.60 liquidity traders' market orders. The simulation was
+  not run without informed traders, so it does not show how much they add.
+* *Scale.* The simulated market rests a few shares at the best prices where the real stocks rest tens to
+  thousands, so slopes in ticks per share cannot be compared directly; only the product of slope and depth can.
+* *The quoting policy and the length of the session change the answer.* The two policies meet the same arrival
+  times, the same hidden value and the same random draws, yet the slope times depth differs between them, and it
+  differs again between sessions of 30 and 600 seconds. Price impact in the simulation depends on how the market
+  maker quotes and on the length of the session.
+* *One market setting.* Both policies have about the same average depth, because the market settings are the
+  same, so there is no depth law to test. Window edges fall on the instants at which the market maker re-quotes,
+  so the mid price at an edge is the one just before a refresh, when a side is most often empty; that costs
+  windows and makes the 1 second figures depend on this alignment.
+
+With no settings at all, `run_simulation()` gives one session of 5 seconds and 7 orders with no market maker, in which the book has a bid and an ask together in 0 of 12 states, so no line can be fitted to it.
 
 ## Limitations
 
@@ -344,9 +375,11 @@ longer run with resting two-sided liquidity, which means changing the defaults a
 ## Next steps
 
 * **The top five levels.** Compare the best-level imbalance with a version that adds the imbalance of levels two
-  to five (Cont, Cucuringu and Zhang, listed under References, study imbalance at deeper levels). The level 10 tables are already
-  built for both days. This was part of the plan and was left out to keep the project short.
-* **A calibrated QuantLab run**: longer, with market makers resting on both sides, then the same regression.
+  to five (Xu, Gould and Howison (2019) and Cont, Cucuringu and Zhang, both listed under References, study imbalance at
+  deeper levels). The level 10 tables are already
+  built for both days.
+* **A depth law in simulation**: vary the size the market maker quotes, hold everything else fixed, and see
+  whether the slope scales as 1 / depth, which five real stocks cannot show cleanly.
 * **More days**, to separate depth from tick size and to put honest intervals on λ.
 * **Trade imbalance** as a competing explanation, as in the paper.
 
@@ -374,7 +407,7 @@ The last command rebuilds everything: it downloads the source files (Nasdaq's is
 5,510,131,732 bytes; allow about 6 GB of disk), rebuilds and checks the order books,
 recomputes every number in `results/`, redraws the figures in `figures/`, and rewrites this README and
 `INTERVIEW_NOTES.md` from `docs/templates/`. The step on the simulated exchange needs QuantLab cloned beside this
-folder (`git clone https://github.com/arvindthandi36/quantlab` in the parent folder); it is read, never written.
+folder (`git clone https://github.com/arvindthandi36/quantlab` in the parent folder); it is read, never written. That step takes about a quarter of an hour.
 
 ```bash
 .venv/bin/python -m pytest
