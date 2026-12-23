@@ -58,9 +58,17 @@ def test_the_cut_follows_the_setting(monkeypatch: pytest.MonkeyPatch) -> None:
     # The session is 390 minutes long: 194 minutes from each end leave two minutes, 195 leave none.
     monkeypatch.setattr(config, "SESSION_TRIM_MINUTES", 194)
     assert analysis_window_ns() == (45_840 * S, 45_960 * S)
-    for too_many in (195, 200, -1):
+    for too_many in (195, 200, 10**9):
         monkeypatch.setattr(config, "SESSION_TRIM_MINUTES", too_many)
         with pytest.raises(ValueError, match="leaves no session"):
+            analysis_window_ns()
+
+
+def test_a_cut_that_is_not_a_whole_number_of_minutes_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A fraction would give edges that are not whole nanoseconds; "not a number" would pass every comparison.
+    for not_whole_minutes in (-1, 0.5, 30.0, NAN, float("inf"), "30", None):
+        monkeypatch.setattr(config, "SESSION_TRIM_MINUTES", not_whole_minutes)
+        with pytest.raises(ValueError, match="whole number of minutes, zero or more"):
             analysis_window_ns()
 
 

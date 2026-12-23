@@ -66,10 +66,13 @@ def regular_hours_ns() -> tuple[int, int]:
 
 def analysis_window_ns() -> tuple[int, int]:
     """The part of the session that is analysed: [10:00:00, 15:30:00) with the default settings."""
+    minutes = config.SESSION_TRIM_MINUTES
+    if not isinstance(minutes, int) or minutes < 0:
+        raise ValueError(f"SESSION_TRIM_MINUTES must be a whole number of minutes, zero or more, not {minutes!r}")
     open_ns, close_ns = regular_hours_ns()
-    trim_ns = config.SESSION_TRIM_MINUTES * 60 * NS
-    if trim_ns < 0 or open_ns + trim_ns >= close_ns - trim_ns:
-        raise ValueError(f"leaving out {config.SESSION_TRIM_MINUTES} minutes at each end leaves no session")
+    trim_ns = minutes * 60 * NS
+    if open_ns + trim_ns >= close_ns - trim_ns:
+        raise ValueError(f"leaving out {minutes} minutes at each end leaves no session")
     return open_ns + trim_ns, close_ns - trim_ns
 
 
