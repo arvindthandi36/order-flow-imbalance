@@ -100,6 +100,8 @@ def test_the_name_and_address_of_a_sample_file() -> None:
     assert sample_filename("AAPL") == "LOBSTER_SampleFile_AAPL_2012-06-21_10.zip"
     assert sample_url("AAPL") == "https://php.lobsterdata.com/info/sample/LOBSTER_SampleFile_AAPL_2012-06-21_10.zip"
     assert lobster.manifest_key("AAPL") == "lobster/LOBSTER_SampleFile_AAPL_2012-06-21_10.zip"
+    # Each stock has its own file at its own address.
+    assert sample_url("MSFT") == "https://php.lobsterdata.com/info/sample/LOBSTER_SampleFile_MSFT_2012-06-21_10.zip"
     # Each downloaded file sits in a folder of its own.
     assert sample_path("AAPL") == config.LOBSTER_RAW_DIR / "AAPL" / "LOBSTER_SampleFile_AAPL_2012-06-21_10.zip"
     assert sample_path("MSFT").parent != sample_path("AAPL").parent
@@ -129,6 +131,9 @@ def test_listed_samples_reads_each_file_name_once() -> None:
         {"file": "LOBSTER_SampleFile_MSFT_2012-06-22_50.zip", "ticker": "MSFT", "date": "2012-06-22", "levels": 50},
     ]
     assert listed_samples("<html>a page with no links to sample files</html>") == []
+    # The order of the links on the page does not matter.
+    upside_down = "\n".join(reversed(PAGE.strip().splitlines()))
+    assert listed_samples(upside_down) == listed_samples(PAGE)
 
 
 def test_the_deepest_level_that_every_stock_has() -> None:
@@ -239,6 +244,49 @@ def test_describe_sample_lists_what_a_sound_file_holds(tiny_lobster: Path) -> No
             {"name": "LOBSTER_SampleFiles_ReadMe.txt", "bytes": 20, "sha256": hashlib.sha256(README).hexdigest()},
         ],
     }
+
+
+def test_a_compressed_zip_file_is_read_like_one_that_is_not(tiny_lobster: Path) -> None:
+    # LOBSTER's zip files are compressed. The ones these tests build are not, unless asked.
+    packed = make_zip(compression=zipfile.ZIP_DEFLATED)
+    with zipfile.ZipFile(io.BytesIO(packed)) as archive:
+        assert {info.compress_type for info in archive.infolist()} == {zipfile.ZIP_DEFLATED}
+    assert describe_sample(packed, "TEST") == describe_sample(make_zip(), "TEST")
+    path = tiny_lobster / "sample.zip"
+    path.write_bytes(packed)
+    messages, book, _ = read_sample(path, "TEST")
+    assert messages["size"].tolist() == [100, 300, 40]
+    assert book["ask_size_1"].tolist() == [500, 300, 260]
+
+
+def test_a_file_inside_is_fingerprinted_whole_when_it_is_read_in_pieces(
+    tiny_lobster: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    in_one_piece = describe_sample(make_zip(), "TEST")
+    # The files inside are read a piece at a time. With pieces of 16 bytes each table takes several.
+    monkeypatch.setattr(lobster, "CHUNK_BYTES", 16)
+    assert describe_sample(make_zip(), "TEST") == in_one_piece
+    book_bytes = "\n".join(BOOK_LINES).encode() + b"\n"
+    assert len(book_bytes) == 131
+    assert in_one_piece["members"][0]["sha256"] == hashlib.sha256(book_bytes).hexdigest()
+
+
+def test_a_file_whose_name_only_begins_like_a_table_is_not_taken_for_one(tiny_lobster: Path) -> None:
+    spare = MESSAGE_NAME + ".bak"
+    members = {
+        BOOK_NAME: "\n".join(BOOK_LINES).encode() + b"\n",
+        spare: b"an earlier copy of the table, not the table\n",
+        MESSAGE_NAME: "\n".join(MESSAGE_LINES).encode() + b"\n",
+    }
+    described = describe_sample(make_zip(members), "TEST")
+    assert [member["name"] for member in described["members"]] == [BOOK_NAME, spare, MESSAGE_NAME]
+    path = tiny_lobster / "sample.zip"
+    path.write_bytes(make_zip(members))
+    messages, _, _ = read_sample(path, "TEST")
+    assert messages["size"].tolist() == [100, 300, 40]  # read from the table itself
+    # On its own, such a file does not stand in for the table.
+    with pytest.raises(RuntimeError, match="should hold a message table and an order book table"):
+        describe_sample(make_zip({spare: b"", BOOK_NAME: b""}), "TEST")
 
 
 def test_a_page_in_place_of_a_zip_file_is_refused(tiny_lobster: Path) -> None:
@@ -625,6 +673,47 @@ def test_run_reads_saves_and_summarises_the_day(tiny_lobster: Path, monkeypatch:
         "lobster/present_site_page.html",
         "lobster/samples_page.html",
     ]
+
+
+# A second stock, OTHR: a buy order for 700 shares at 20.00 joins at 09:30:00.25 and is deleted at 09:30:03.
+OTHER_MEMBERS = {
+    "OTHR_2012-06-21_34200000_57600000_orderbook_2.csv": (
+        b"200500,900,200000,700,9999999999,0,-9999999999,0\n200500,900,-9999999999,0,9999999999,0,-9999999999,0\n"
+    ),
+    "OTHR_2012-06-21_34200000_57600000_message_2.csv": b"34200.25,1,21,700,200000,1\n34203,3,21,700,200000,1\n",
+}
+
+
+def test_run_reads_each_stock_from_its_own_file(tiny_lobster: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(config, "TICKERS", ("TEST", "OTHR"))
+    # The page lists OTHR before TEST. The stocks are still handled in the order of the settings.
+    serve_pages(
+        monkeypatch,
+        "".join(
+            f'<a href="sample/LOBSTER_SampleFile_{ticker}_2012-06-21_{levels}.zip">a file</a>\n'
+            for ticker in ("OTHR", "TEST")
+            for levels in (1, 2)
+        ),
+    )
+    files = {sample_url("TEST"): make_zip(), sample_url("OTHR"): make_zip(OTHER_MEMBERS)}
+    monkeypatch.setattr(lobster, "get", lambda url: (files[url], SERVER_DATE))
+
+    summary = lobster.run()
+    assert list(summary["stocks"]) == ["TEST", "OTHR"]
+    assert summary["deepest_level_listed_for_all_five"] == 2
+    for ticker in ("TEST", "OTHR"):
+        recorded = summary["stocks"][ticker]["file"]
+        assert recorded["source_url"] == sample_url(ticker)
+        assert recorded["sha256"] == hashlib.sha256(files[sample_url(ticker)]).hexdigest()
+    other = summary["stocks"]["OTHR"]
+    assert (summary["stocks"]["TEST"]["rows"], other["rows"]) == (3, 2)
+    assert (other["first_time_ns"], other["last_time_ns"]) == (34_200_250_000_000, 34_203_000_000_000)
+    assert (other["events_by_type"]["new_order"], other["events_by_type"]["delete"]) == (1, 1)
+    # Each stock's tables are saved under its own name.
+    messages, book = load_tables("2012-06-21", "OTHR")
+    assert messages["size"].tolist() == [700, 700]
+    assert book["bid_size_1"].tolist() == [700, 0]
+    assert load_tables("2012-06-21", "TEST")[0]["size"].tolist() == [100, 300, 40]
 
 
 def test_run_stops_if_the_page_does_not_list_the_file(tiny_lobster: Path, monkeypatch: pytest.MonkeyPatch) -> None:
